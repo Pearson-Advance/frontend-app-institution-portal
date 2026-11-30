@@ -7,7 +7,7 @@ import { initialPage } from 'features/constants';
 export const programsApi = createApi({
   reducerPath: 'programsApi',
   baseQuery: fakeBaseQuery(),
-  tagTypes: ['Programs', 'ProgramDetail', 'ProgramCourses', 'InstitutionLicenses'],
+  tagTypes: ['Programs', 'ProgramDetail', 'InstitutionLicenses'],
   endpoints: (builder) => ({
     getProgramsList: builder.query({
       async queryFn({
@@ -42,7 +42,10 @@ export const programsApi = createApi({
           const response = camelCaseObject(
             await getProgramDetail(programId, institutionId),
           );
-          return { data: response.data };
+          const courses = [...(response.data?.courses || [])]
+            .sort((a, b) => (a.sequence ?? Infinity) - (b.sequence ?? Infinity));
+
+          return { data: { ...response.data, courses } };
         } catch (error) {
           return {
             error: {
@@ -55,32 +58,6 @@ export const programsApi = createApi({
       providesTags: ['ProgramDetail'],
     }),
 
-    getCoursesByProgram: builder.query({
-      async queryFn({ programId, institutionId }) {
-        try {
-          const response = camelCaseObject(
-            await getProgramDetail(programId, institutionId),
-          );
-          const courses = response.data?.courses || [];
-
-          return {
-            data: {
-              count: courses.length,
-              numPages: 1,
-              results: courses,
-            },
-          };
-        } catch (error) {
-          return {
-            error: {
-              status: error?.response?.status,
-              message: error?.message,
-            },
-          };
-        }
-      },
-      providesTags: ['ProgramCourses'],
-    }),
     getInstitutionLicenses: builder.query({
       async queryFn({ institutionId }) {
         try {
@@ -113,6 +90,5 @@ export const programsApi = createApi({
 export const {
   useGetProgramsListQuery,
   useGetProgramDetailQuery,
-  useGetCoursesByProgramQuery,
   useGetInstitutionLicensesQuery,
 } = programsApi;

@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
-import { columns } from 'features/Programs/ProgramCoursesTable/columns';
+import { getColumns } from 'features/Programs/ProgramCoursesTable/columns';
 import ProgramCoursesTable from 'features/Programs/ProgramCoursesTable';
 
 const mockTable = jest.fn();
@@ -20,11 +20,9 @@ jest.mock('features/Main/Table', () => ({
   },
 }));
 
+const mockColumns = [{ Header: 'Course Name', accessor: 'courseName' }];
 jest.mock('features/Programs/ProgramCoursesTable/columns', () => ({
-  columns: [
-    { Header: 'Course Name', accessor: 'courseName' },
-    { Header: 'Sessions', accessor: 'numberOfSessions' },
-  ],
+  getColumns: jest.fn(() => mockColumns),
 }));
 
 describe('ProgramCoursesTable', () => {
@@ -51,12 +49,19 @@ describe('ProgramCoursesTable', () => {
       expect.objectContaining({
         isLoading: false,
         isSortable: true,
-        columns,
+        columns: mockColumns,
         itemCount: 2,
         data: mockData,
         text: 'No courses were found for this program.',
       }),
     );
+    expect(getColumns).toHaveBeenCalledWith({ showMetrics: false });
+  });
+
+  test('builds the metric columns when showMetrics is enabled', () => {
+    render(<ProgramCoursesTable showMetrics />);
+
+    expect(getColumns).toHaveBeenCalledWith({ showMetrics: true });
   });
 
   test('passes default props when optional props are not provided', () => {
@@ -66,7 +71,7 @@ describe('ProgramCoursesTable', () => {
       expect.objectContaining({
         isLoading: false,
         isSortable: true,
-        columns,
+        columns: mockColumns,
         itemCount: 0,
         data: [],
         text: 'No courses were found for this program.',
