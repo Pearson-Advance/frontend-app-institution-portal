@@ -21,17 +21,16 @@ import EnrollStudentModal from 'features/Sessions/EnrollStudentModal';
 import { sessionModalDeleteText } from 'features/constants';
 
 import { useDeleteSessionMutation } from 'features/Sessions/data/sessionsApi';
+import { useEditSession } from 'features/Sessions/hooks';
+import { extractApiErrorMessage } from 'features/Sessions/data/utils';
 
 import 'assets/global.scss';
-// TODO: Enable once session editing endpoint is wired up in the follow-up story
-const ENABLE_EDIT_SESSION = false;
 
 const SessionRowActions = ({ row }) => {
   const {
     id,
     name,
     startDate,
-    endDate,
   } = row.original;
 
   const [deleteSession, { isLoading: isDeleting }] = useDeleteSessionMutation();
@@ -39,37 +38,41 @@ const SessionRowActions = ({ row }) => {
   const [isOpenEditModal, openEditModal, closeEditModal] = useToggle(false);
   const [isOpenEnrollModal, openEnrollModal, closeEnrollModal] = useToggle(false);
   const [toastMessage, setToastMessage] = useState('');
-  const [deletionSessionState, setDeletionSessionState] = useState({
-    isModalOpen: false,
-    isRequestComplete: false,
-  });
+  const [showToast, setShowToast] = useState(false);
+  const [isOpenDeleteModal, openDeleteModal, closeDeleteModal] = useToggle(false);
 
-  const handleOpenDeleteModal = () => {
-    setDeletionSessionState({ isModalOpen: true, isRequestComplete: false });
+  const notify = (message) => {
+    setToastMessage(message);
+    setShowToast(true);
   };
 
-  const handleResetDeletion = () => {
-    setDeletionSessionState({ isModalOpen: false, isRequestComplete: false });
+  const handleCloseToast = () => {
+    setShowToast(false);
     setToastMessage('');
   };
+
+  const { handleSubmit: handleEditSession, isLoading: isEditing } = useEditSession({
+    sessionId: id,
+    onShowToast: notify,
+    onClose: closeEditModal,
+  });
 
   const handleDeleteSession = async (sessionId) => {
     try {
       await deleteSession(sessionId).unwrap();
-      setToastMessage('Session deleted successfully!');
-      setDeletionSessionState({ isModalOpen: false, isRequestComplete: true });
+      notify('Session deleted successfully.');
     } catch (error) {
       logError(error);
-      setToastMessage(error?.detail || error?.message || 'Session could not be deleted');
-      setDeletionSessionState({ isModalOpen: false, isRequestComplete: true });
+      notify(extractApiErrorMessage(error, 'Session could not be deleted.'));
     }
+    closeDeleteModal();
   };
 
   return (
     <>
       <Toast
-        onClose={handleResetDeletion}
-        show={deletionSessionState.isRequestComplete}
+        onClose={handleCloseToast}
+        show={showToast}
         className="toast-message"
       >
         {toastMessage}
@@ -85,17 +88,15 @@ const SessionRowActions = ({ row }) => {
           alt="menu for actions"
         />
         <Dropdown.Menu popperConfig={{ strategy: 'fixed' }}>
-          {ENABLE_EDIT_SESSION && (
-            <Dropdown.Item onClick={openEditModal}>
-              <i className="fa-solid fa-pencil mr-2 mb-1" />
-              Edit session
-            </Dropdown.Item>
-          )}
+          <Dropdown.Item onClick={openEditModal}>
+            <i className="fa-solid fa-pencil mr-2 mb-1" />
+            Edit session
+          </Dropdown.Item>
           <Dropdown.Item onClick={openEnrollModal}>
             <i className="fa-solid fa-user-plus mr-2" />
             Enroll student
           </Dropdown.Item>
-          <Dropdown.Item onClick={handleOpenDeleteModal} className="text-danger">
+          <Dropdown.Item onClick={openDeleteModal} className="text-danger">
             <i className="fa-regular fa-trash mr-2 mb-1" />
             Delete session
           </Dropdown.Item>
@@ -105,13 +106,9 @@ const SessionRowActions = ({ row }) => {
       <AddSessionModal
         isOpen={isOpenEditModal}
         onClose={closeEditModal}
-        onSubmit={() => closeEditModal()}
-        sessionData={{
-          sessionId: id,
-          sessionName: name,
-          startDate,
-          endDate,
-        }}
+        onSubmit={handleEditSession}
+        isLoading={isEditing}
+        sessionData={{ sessionId: id, sessionName: name, startDate }}
         isEditing
       />
 
@@ -124,8 +121,8 @@ const SessionRowActions = ({ row }) => {
 
       <DeleteModal
         isLoading={isDeleting}
-        isOpen={deletionSessionState.isModalOpen}
-        onClose={handleResetDeletion}
+        isOpen={isOpenDeleteModal}
+        onClose={closeDeleteModal}
         handleDelete={() => handleDeleteSession(id)}
         title={sessionModalDeleteText.title}
         textModal={sessionModalDeleteText.body}

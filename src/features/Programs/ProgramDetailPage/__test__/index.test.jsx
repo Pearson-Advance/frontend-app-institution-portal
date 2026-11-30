@@ -47,14 +47,15 @@ jest.mock('features/Programs/ProgramDetailTable', () => function ({ isLoading, c
 describe('ProgramDetailPage Component', () => {
   const mockProgramData = {
     name: 'Master in Computer Science',
-    studentsEnrolled: 45,
+    studentsEnrolled: 999,
     runsCount: 3,
   };
 
   const mockSessionsData = {
     results: [
-      { id: 's1', name: 'Cohort 1' },
-      { id: 's2', name: 'Cohort 2' },
+      { id: 's1', name: 'Cohort 1', studentsEnrolled: 20 },
+      { id: 's2', name: 'Cohort 2', studentsEnrolled: 25 },
+      { id: 's3', name: 'Cohort 3', studentsEnrolled: null },
     ],
     count: 2,
     numPages: 2,
@@ -95,6 +96,7 @@ describe('ProgramDetailPage Component', () => {
 
     expect(screen.getByText('Program: Master in Computer Science')).toBeInTheDocument();
     expect(screen.getByText('Students enrolled')).toBeInTheDocument();
+    // 20 + 25 + 0, summed across the program's sessions.
     expect(screen.getByText('45')).toBeInTheDocument();
     expect(screen.getByText('Sessions')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();

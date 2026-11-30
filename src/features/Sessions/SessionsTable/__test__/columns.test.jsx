@@ -11,6 +11,7 @@ jest.mock('@edx/frontend-platform/logging', () => ({
 }));
 
 jest.mock('helpers', () => ({
+  ...jest.requireActual('helpers'),
   formatUTCDate: jest.fn((date) => `formatted-${date}`),
 }));
 
@@ -37,6 +38,22 @@ jest.mock('features/Common/DeleteModal', () => function MockDeleteModal({
   ) : null;
 });
 
+jest.mock('features/Sessions/AddSessionModal', () => function MockAddSessionModal({
+  isOpen,
+  onClose,
+  onSubmit,
+  sessionData,
+  isEditing,
+}) {
+  return isOpen ? (
+    <div data-testid="mock-edit-session-modal">
+      <span>{`Editing (${isEditing}) ${sessionData.sessionId}: ${sessionData.sessionName} (${sessionData.startDate})`}</span>
+      <button onClick={() => onSubmit({ sessionName: ' Renamed ', startDate: '2026-04-15' })} type="button">Save Edit</button>
+      <button onClick={onClose} type="button">Cancel Edit</button>
+    </div>
+  ) : null;
+});
+
 jest.mock('react-paragon-topaz', () => ({
   Badge: ({ children, variant }) => (
     <span data-testid="mock-badge" data-variant={variant}>
@@ -47,7 +64,7 @@ jest.mock('react-paragon-topaz', () => ({
 
 describe('Sessions Table columns', () => {
   const mockDeleteSession = jest.fn();
-  const mockEditSession = jest.fn();
+  const mockUpdateSession = jest.fn();
   const mockOnShowToast = jest.fn();
 
   const mockRowData = {
@@ -104,8 +121,8 @@ describe('Sessions Table columns', () => {
       mockDeleteSession,
       { isLoading: false },
     ]);
-    jest.spyOn(sessionsApiModule, 'useEditSessionMutation').mockReturnValue([
-      mockEditSession,
+    jest.spyOn(sessionsApiModule, 'useUpdateSessionMutation').mockReturnValue([
+      mockUpdateSession,
       { isLoading: false },
     ]);
   });
@@ -139,7 +156,7 @@ describe('Sessions Table columns', () => {
     });
 
     test('toggles session visibility successfully and triggers toast callback', async () => {
-      mockEditSession.mockReturnValue({
+      mockUpdateSession.mockReturnValue({
         unwrap: jest.fn().mockResolvedValue({}),
       });
 
@@ -149,18 +166,83 @@ describe('Sessions Table columns', () => {
       fireEvent.click(screen.getByText('Hide session'));
 
       await waitFor(() => {
-        expect(mockEditSession).toHaveBeenCalledWith({
-          data: {
-            offering_run_id: 'session-123',
-            offering_id: 10,
-            hidden: true,
-          },
-          params: {
-            institution_id: 1,
-          },
+        expect(mockUpdateSession).toHaveBeenCalledWith({
+          sessionId: 'session-123',
+          data: { hidden: true },
         });
         expect(mockOnShowToast).toHaveBeenCalledWith('Session hidden successfully.');
       });
+    });
+
+    test('shows a hidden session and triggers toast callback', async () => {
+      mockUpdateSession.mockReturnValue({
+        unwrap: jest.fn().mockResolvedValue({}),
+      });
+
+      renderCell('actions', createCellProps({ hidden: true }));
+
+      fireEvent.click(screen.getByTestId('dropdown-action'));
+      fireEvent.click(screen.getByText('Show session'));
+
+      await waitFor(() => {
+        expect(mockUpdateSession).toHaveBeenCalledWith({
+          sessionId: 'session-123',
+          data: { hidden: false },
+        });
+        expect(mockOnShowToast).toHaveBeenCalledWith('Session is now visible.');
+      });
+    });
+
+    test('shows the API error when the visibility update fails', async () => {
+      const apiError = { status: 403, data: { detail: 'You do not have permission.' } };
+      mockUpdateSession.mockReturnValue({
+        unwrap: jest.fn().mockRejectedValue(apiError),
+      });
+
+      renderCell('actions', createCellProps({ hidden: false }));
+
+      fireEvent.click(screen.getByTestId('dropdown-action'));
+      fireEvent.click(screen.getByText('Hide session'));
+
+      await waitFor(() => {
+        expect(logError).toHaveBeenCalledWith(apiError);
+        expect(mockOnShowToast).toHaveBeenCalledWith('You do not have permission.');
+      });
+    });
+
+    test('opens the session modal in edit mode with the row session and closes it', () => {
+      renderCell('actions', createCellProps());
+
+      expect(screen.queryByTestId('mock-edit-session-modal')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('dropdown-action'));
+      fireEvent.click(screen.getByText('Edit session'));
+
+      expect(screen.getByText('Editing (true) session-123: Spring 2026 Cohort (2026-03-01)')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Cancel Edit'));
+      expect(screen.queryByTestId('mock-edit-session-modal')).not.toBeInTheDocument();
+    });
+
+    test('updates the session from the edit modal and triggers toast callback', async () => {
+      mockUpdateSession.mockReturnValue({
+        unwrap: jest.fn().mockResolvedValue({}),
+      });
+
+      renderCell('actions', createCellProps());
+
+      fireEvent.click(screen.getByTestId('dropdown-action'));
+      fireEvent.click(screen.getByText('Edit session'));
+      fireEvent.click(screen.getByText('Save Edit'));
+
+      await waitFor(() => {
+        expect(mockUpdateSession).toHaveBeenCalledWith({
+          sessionId: 'session-123',
+          data: { name: 'Renamed', start_date: 'formatted-2026-04-15' },
+        });
+        expect(mockOnShowToast).toHaveBeenCalledWith('Session updated successfully.');
+      });
+      expect(screen.queryByTestId('mock-edit-session-modal')).not.toBeInTheDocument();
     });
 
     test('opens and closes the DeleteModal', () => {

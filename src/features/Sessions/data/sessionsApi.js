@@ -3,7 +3,7 @@ import { camelCaseObject } from '@edx/frontend-platform';
 
 import {
   handleNewSession,
-  handleEditSession,
+  handleUpdateSession,
   handleDeleteSession,
   enrollStudentToSession,
   getSessionsByOffering,
@@ -106,10 +106,10 @@ export const sessionsApi = createApi({
       },
       invalidatesTags: ['Sessions', 'SessionsOptions'],
     }),
-    editSession: builder.mutation({
-      async queryFn({ data, params }) {
+    updateSession: builder.mutation({
+      async queryFn({ sessionId, data }) {
         try {
-          const response = await handleEditSession(data, params);
+          const response = await handleUpdateSession(sessionId, data);
           return { data: response.data };
         } catch (error) {
           return {
@@ -121,7 +121,7 @@ export const sessionsApi = createApi({
           };
         }
       },
-      invalidatesTags: ['Sessions', 'SessionDetail'],
+      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions'],
     }),
     deleteSession: builder.mutation({
       async queryFn(sessionId) {
@@ -129,10 +129,25 @@ export const sessionsApi = createApi({
           const response = await handleDeleteSession(sessionId);
           return { data: response.data };
         } catch (error) {
-          return { error: error?.response?.data || error?.message };
+          return {
+            error: {
+              status: error?.response?.status,
+              data: error?.response?.data,
+              message: error?.message,
+            },
+          };
         }
       },
-      invalidatesTags: ['Sessions', 'SessionsOptions'],
+      async onQueryStarted(_sessionId, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          // Deleting a session unenrolls its learners.
+          dispatch(studentsApi.util.invalidateTags(['StudentsClass']));
+        } catch {
+          // Mutation failed; nothing to invalidate.
+        }
+      },
+      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions'],
     }),
     enrollStudentInSession: builder.mutation({
       async queryFn({ offeringRunId, data }) {
@@ -166,7 +181,7 @@ export const {
   useGetSessionsListQuery,
   useGetSessionsByOfferingQuery,
   useAddSessionMutation,
-  useEditSessionMutation,
+  useUpdateSessionMutation,
   useDeleteSessionMutation,
   useEnrollStudentInSessionMutation,
   useGetSessionDetailQuery,

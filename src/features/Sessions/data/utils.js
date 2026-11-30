@@ -72,23 +72,49 @@ export const groupEnrollmentResults = (results = []) => {
 /**
  * Builds a human readable message from an RTK Query mutation error.
  */
-export const extractApiErrorMessage = (error) => {
+const MAX_ERROR_MESSAGE_LENGTH = 300;
+const HTML_PATTERN = /<\s*(!doctype|html|head|body|[a-z][a-z0-9-]*[^>]*)>/i;
+
+/**
+ * A backend message is only shown to the user when it is short, readable text.
+ * HTML pages (e.g. 404/500 error pages from Django or a proxy) are discarded.
+ */
+const isReadableMessage = (value) => (
+  typeof value === 'string'
+  && value.trim() !== ''
+  && value.length <= MAX_ERROR_MESSAGE_LENGTH
+  && !HTML_PATTERN.test(value)
+);
+
+export const extractApiErrorMessage = (
+  error,
+  fallbackMessage = DEFAULT_ENROLLMENT_ERROR,
+  { includeFieldNames = true } = {},
+) => {
   const errorData = error?.data;
 
-  if (typeof errorData === 'string' && errorData) { return errorData; }
+  if (typeof errorData === 'string') {
+    // Non-JSON responses (HTML error pages, proxy errors) mean the service itself failed.
+    return isReadableMessage(errorData) ? errorData : fallbackMessage;
+  }
+
   if (errorData && typeof errorData === 'object') {
-    if (errorData.detail) { return errorData.detail; }
-    if (errorData.message) { return errorData.message; }
+    if (isReadableMessage(errorData.detail)) { return errorData.detail; }
+    if (isReadableMessage(errorData.message)) { return errorData.message; }
     if (Array.isArray(errorData.non_field_errors)) {
-      return errorData.non_field_errors.join(' ');
+      const nonFieldErrors = errorData.non_field_errors.join(' ');
+      if (isReadableMessage(nonFieldErrors)) { return nonFieldErrors; }
     }
 
     const fieldErrors = Object.entries(errorData)
-      .map(([field, msgs]) => `${field}: ${Array.isArray(msgs) ? msgs.join(', ') : msgs}`)
+      .map(([field, msgs]) => {
+        const text = Array.isArray(msgs) ? msgs.join(', ') : msgs;
+        return includeFieldNames ? `${field}: ${text}` : text;
+      })
       .join('\n');
 
-    if (fieldErrors) { return fieldErrors; }
+    if (isReadableMessage(fieldErrors)) { return fieldErrors; }
   }
 
-  return error?.message || DEFAULT_ENROLLMENT_ERROR;
+  return isReadableMessage(error?.message) ? error.message : fallbackMessage;
 };

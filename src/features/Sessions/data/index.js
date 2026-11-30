@@ -2,7 +2,7 @@ export { reducer, resetSessionsTable } from 'features/Sessions/data/slice';
 export {
   sessionsApi,
   useAddSessionMutation,
-  useEditSessionMutation,
+  useUpdateSessionMutation,
   useDeleteSessionMutation,
   useEnrollStudentInSessionMutation,
 } from 'features/Sessions/data/sessionsApi';

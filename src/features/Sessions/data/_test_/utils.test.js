@@ -122,8 +122,29 @@ describe('Sessions data utils', () => {
       })).toBe('identifiers: This field is required., Too long.\nother: Invalid.');
     });
 
+    test('can omit field names from field-level errors', () => {
+      expect(extractApiErrorMessage(
+        { data: { name: ['Duplicated name.'] } },
+        'Fallback.',
+        { includeFieldNames: false },
+      )).toBe('Duplicated name.');
+    });
+
     test('falls back to error.message when data is empty', () => {
       expect(extractApiErrorMessage({ data: {}, message: 'Network Error' })).toBe('Network Error');
+    });
+
+    test('ignores HTML error pages returned by the server', () => {
+      const html = '<!DOCTYPE html><html><head><title>Page not found</title></head><body><h1>Not Found</h1></body></html>';
+      expect(extractApiErrorMessage({ data: html, message: 'Request failed with status code 404' }))
+        .toBe(DEFAULT_ENROLLMENT_ERROR);
+      expect(extractApiErrorMessage({ data: '<h1>Server Error (500)</h1>' })).toBe(DEFAULT_ENROLLMENT_ERROR);
+      expect(extractApiErrorMessage({ data: { detail: '<html><body>Bad Gateway</body></html>' } }))
+        .toBe(DEFAULT_ENROLLMENT_ERROR);
+    });
+
+    test('ignores overly long messages', () => {
+      expect(extractApiErrorMessage({ data: 'x'.repeat(1000) })).toBe(DEFAULT_ENROLLMENT_ERROR);
     });
 
     test('falls back to the generic message', () => {

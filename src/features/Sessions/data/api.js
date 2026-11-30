@@ -64,33 +64,27 @@ function handleNewSession(data) {
 }
 
 /**
- * Updates an existing session (e.g. toggling hidden visibility).
+ * Updates a single session (offering run): `name`, `start_date` and `hidden`.
+ * The backend propagates the changes to the session's classes.
  */
-function handleEditSession(data, params = {}) {
+function handleUpdateSession(sessionId, data) {
   const apiV2BaseUrl = getConfig().COURSE_OPERATIONS_API_V2_BASE_URL;
 
   return getAuthenticatedHttpClient().patch(
-    `${apiV2BaseUrl}/offering-runs/`,
+    `${apiV2BaseUrl}/offering-runs/${encodeURIComponent(sessionId)}/`,
     data,
-    { params },
   );
 }
 
 /**
- * Deletes a session by sessionId.
+ * Soft-deletes a session (offering run): unenrolls learners, releases their seats
+ * and deletes its classes. Responds 409 if a learner has a launched lab.
  */
 function handleDeleteSession(sessionId) {
   const apiV2BaseUrl = getConfig().COURSE_OPERATIONS_API_V2_BASE_URL;
-  const data = JSON.stringify({ session_id: sessionId });
 
   return getAuthenticatedHttpClient().delete(
-    `${apiV2BaseUrl}/sessions/`,
-    {
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      data,
-    },
+    `${apiV2BaseUrl}/offering-runs/${encodeURIComponent(sessionId)}/`,
   );
 }
 
@@ -109,7 +103,7 @@ function enrollStudentToSession(offeringRunId, data) {
 export {
   getSessionsByOffering,
   handleNewSession,
-  handleEditSession,
+  handleUpdateSession,
   handleDeleteSession,
   enrollStudentToSession,
   getSessionDetail,

@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, {
+  useState, useEffect, useRef, useMemo,
+} from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import {
@@ -61,6 +63,14 @@ const ProgramDetailPage = () => {
       page: currentPage,
     },
     { skip: !institution?.id || !programIdDecoded },
+  );
+
+  const totalStudentsEnrolled = useMemo(
+    () => (sessionsResponse.results || []).reduce(
+      (total, session) => total + (Number(session.studentsEnrolled) || 0),
+      0,
+    ),
+    [sessionsResponse.results],
   );
 
   const {
@@ -154,7 +164,7 @@ const ProgramDetailPage = () => {
         <div className="card-container d-flex justify-content-around align-items-center">
           <div className="d-flex flex-column align-items-center">
             <p className="title">Students enrolled</p>
-            <span className="value">{programInfo.studentsEnrolled ?? programInfo.numberOfStudents ?? 0}</span>
+            <span className="value">{totalStudentsEnrolled}</span>
           </div>
           <div className="separator mx-4" />
           <div className="d-flex flex-column align-items-center">
