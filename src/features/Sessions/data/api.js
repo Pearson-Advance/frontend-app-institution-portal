@@ -52,6 +52,25 @@ function getSessionDetail(institutionId, sessionId, params = {}) {
 }
 
 /**
+ * Lists the classes of a session (offering run), ordered by their course sequence.
+ */
+function getSessionClasses(institutionId, sessionId, params = {}) {
+  const apiV2BaseUrl = getConfig().COURSE_OPERATIONS_API_V2_BASE_URL;
+
+  return getAuthenticatedHttpClient().get(
+    `${apiV2BaseUrl}/classes/`,
+    {
+      params: {
+        institution_id: institutionId,
+        offering_run_id: sessionId,
+        limit: false,
+        ...params,
+      },
+    },
+  );
+}
+
+/**
  * Creates a new session (offering run).
  */
 function handleNewSession(data) {
@@ -122,5 +141,6 @@ export {
   retrySessionCreation,
   enrollStudentToSession,
   getSessionDetail,
+  getSessionClasses,
   getAllSessions,
 };
