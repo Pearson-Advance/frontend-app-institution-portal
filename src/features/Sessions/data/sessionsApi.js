@@ -11,7 +11,21 @@ import {
   getAllSessions,
 } from 'features/Sessions/data/api';
 import { studentsApi } from 'features/Students/data/studentsApi';
+import { programsApi } from 'features/Programs/data/programsApi';
 import { initialPage } from 'features/constants';
+
+// Session changes affect program data in another API slice (e.g. the sessions count
+// in the program detail card and the programs list), so it is refreshed on success.
+const PROGRAM_TAGS = ['ProgramDetail', 'Programs'];
+
+const invalidateProgramData = async (dispatch, queryFulfilled) => {
+  try {
+    await queryFulfilled;
+    dispatch(programsApi.util.invalidateTags(PROGRAM_TAGS));
+  } catch {
+    // Mutation failed; nothing to invalidate.
+  }
+};
 
 export const sessionsApi = createApi({
   reducerPath: 'sessionsApi',
@@ -104,6 +118,9 @@ export const sessionsApi = createApi({
           };
         }
       },
+      async onQueryStarted(_body, { dispatch, queryFulfilled }) {
+        await invalidateProgramData(dispatch, queryFulfilled);
+      },
       invalidatesTags: ['Sessions', 'SessionsOptions'],
     }),
     updateSession: builder.mutation({
@@ -120,6 +137,9 @@ export const sessionsApi = createApi({
             },
           };
         }
+      },
+      async onQueryStarted(_args, { dispatch, queryFulfilled }) {
+        await invalidateProgramData(dispatch, queryFulfilled);
       },
       invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions'],
     }),
@@ -143,6 +163,7 @@ export const sessionsApi = createApi({
           await queryFulfilled;
           // Deleting a session unenrolls its learners.
           dispatch(studentsApi.util.invalidateTags(['StudentsClass']));
+          dispatch(programsApi.util.invalidateTags(PROGRAM_TAGS));
         } catch {
           // Mutation failed; nothing to invalidate.
         }

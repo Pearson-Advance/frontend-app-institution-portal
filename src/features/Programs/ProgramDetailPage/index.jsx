@@ -1,5 +1,5 @@
 import React, {
-  useState, useEffect, useRef, useMemo,
+  useState, useEffect, useRef, useMemo, useCallback,
 } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
@@ -47,7 +47,6 @@ const ProgramDetailPage = () => {
       studentsEnrolled: 0,
       runsCount: 0,
     },
-    refetch: refetchProgramDetail,
   } = useGetProgramDetailQuery(
     { programId: programIdDecoded, institutionId: institution?.id },
     { skip: !institution?.id || !programIdDecoded },
@@ -83,6 +82,11 @@ const ProgramDetailPage = () => {
   );
 
   const [addSession, { isLoading: isCreatingSession }] = useAddSessionMutation();
+
+  const handleShowToast = useCallback((message) => {
+    setToastMessage(message);
+    setShowToast(true);
+  }, []);
 
   const handlePagination = (targetPage) => {
     setCurrentPage(targetPage);
@@ -131,7 +135,6 @@ const ProgramDetailPage = () => {
       }
 
       setShowToast(true);
-      refetchProgramDetail();
       return closeAddModal();
     } catch (error) {
       logError(error);
@@ -202,6 +205,7 @@ const ProgramDetailPage = () => {
           isLoading={isLoadingSessions}
           count={sessionsResponse.count}
           data={sessionsResponse.results}
+          onShowToast={handleShowToast}
         />
         {sessionsResponse.numPages > 1 && (
           <Pagination

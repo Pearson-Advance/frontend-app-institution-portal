@@ -14,8 +14,8 @@ export const getUpdateSessionErrorMessage = (error) => {
 
 /**
  * Submit handler for AddSessionModal in edit mode. Updates the session's name and
- * start date, reports the result (success or error) through `onShowToast` and
- * calls `onClose` once the request finishes.
+ * start date and reports the result through `onShowToast`. Calls `onClose` only on
+ * success; on error the modal stays open so the user can fix the input.
  */
 export const useEditSession = ({ sessionId, onShowToast = () => {}, onClose = () => {} }) => {
   const [updateSession, { isLoading }] = useUpdateSessionMutation();
@@ -29,11 +29,12 @@ export const useEditSession = ({ sessionId, onShowToast = () => {}, onClose = ()
     try {
       await updateSession({ sessionId, data }).unwrap();
       onShowToast('Session updated successfully.');
+      onClose();
     } catch (error) {
+      // Keep the modal open so the user can fix the input (e.g. a duplicated name).
       logError(error);
       onShowToast(getUpdateSessionErrorMessage(error));
     }
-    onClose();
   };
 
   return { handleSubmit, isLoading };

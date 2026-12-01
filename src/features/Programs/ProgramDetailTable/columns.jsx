@@ -1,12 +1,11 @@
 /* eslint-disable react/prop-types */
-import React, { useState } from 'react';
+import React from 'react';
 import { useParams } from 'react-router-dom';
 import {
   Dropdown,
   useToggle,
   IconButton,
   Icon,
-  Toast,
 } from '@openedx/paragon';
 import { MoreHoriz } from '@openedx/paragon/icons';
 import { logError } from '@edx/frontend-platform/logging';
@@ -26,7 +25,7 @@ import { extractApiErrorMessage } from 'features/Sessions/data/utils';
 
 import 'assets/global.scss';
 
-const SessionRowActions = ({ row }) => {
+const SessionRowActions = ({ row, onShowToast = () => {} }) => {
   const {
     id,
     name,
@@ -37,46 +36,27 @@ const SessionRowActions = ({ row }) => {
 
   const [isOpenEditModal, openEditModal, closeEditModal] = useToggle(false);
   const [isOpenEnrollModal, openEnrollModal, closeEnrollModal] = useToggle(false);
-  const [toastMessage, setToastMessage] = useState('');
-  const [showToast, setShowToast] = useState(false);
   const [isOpenDeleteModal, openDeleteModal, closeDeleteModal] = useToggle(false);
-
-  const notify = (message) => {
-    setToastMessage(message);
-    setShowToast(true);
-  };
-
-  const handleCloseToast = () => {
-    setShowToast(false);
-    setToastMessage('');
-  };
 
   const { handleSubmit: handleEditSession, isLoading: isEditing } = useEditSession({
     sessionId: id,
-    onShowToast: notify,
+    onShowToast,
     onClose: closeEditModal,
   });
 
   const handleDeleteSession = async (sessionId) => {
     try {
       await deleteSession(sessionId).unwrap();
-      notify('Session deleted successfully.');
+      onShowToast('Session deleted successfully.');
     } catch (error) {
       logError(error);
-      notify(extractApiErrorMessage(error, 'Session could not be deleted.'));
+      onShowToast(extractApiErrorMessage(error, 'Session could not be deleted.'));
     }
     closeDeleteModal();
   };
 
   return (
     <>
-      <Toast
-        onClose={handleCloseToast}
-        show={showToast}
-        className="toast-message"
-      >
-        {toastMessage}
-      </Toast>
       <Dropdown className="dropdowntpz">
         <Dropdown.Toggle
           id={`dropdown-${id}`}
@@ -143,13 +123,13 @@ const SessionNameCell = ({ row }) => {
   );
 };
 
-const columns = [
+const getColumns = (onShowToast = () => {}) => [
   {
     Header: '',
     accessor: 'actions',
     cellClassName: 'dropdownColumn',
     disableSortBy: true,
-    Cell: SessionRowActions,
+    Cell: ({ row }) => <SessionRowActions row={row} onShowToast={onShowToast} />,
   },
   {
     Header: 'Session Name',
@@ -194,4 +174,6 @@ const columns = [
   },
 ];
 
-export { columns };
+const columns = getColumns();
+
+export { columns, getColumns };

@@ -2,6 +2,7 @@ import React from 'react';
 import { screen } from '@testing-library/react';
 import { renderWithProviders } from 'test-utils';
 import ProgramDetailTable from 'features/Programs/ProgramDetailTable';
+import { getColumns } from 'features/Programs/ProgramDetailTable/columns';
 
 jest.mock('features/Main/Table', () => jest.fn(({
   isLoading,
@@ -22,10 +23,10 @@ jest.mock('features/Main/Table', () => jest.fn(({
 )));
 
 jest.mock('features/Programs/ProgramDetailTable/columns', () => ({
-  columns: [
+  getColumns: jest.fn(() => [
     { Header: 'Session Name', accessor: 'sessionName' },
     { Header: 'Instructor', accessor: 'instructors' },
-  ],
+  ]),
 }));
 
 describe('ProgramDetailTable Component', () => {
@@ -65,5 +66,13 @@ describe('ProgramDetailTable Component', () => {
     expect(screen.getByTestId('item-count')).toHaveTextContent('2');
     expect(screen.getByTestId('data-count')).toHaveTextContent('2');
     expect(screen.getByTestId('columns-count')).toHaveTextContent('2');
+  });
+
+  test('builds the columns with the onShowToast callback', () => {
+    const onShowToast = jest.fn();
+
+    renderWithProviders(<ProgramDetailTable onShowToast={onShowToast} />);
+
+    expect(getColumns).toHaveBeenCalledWith(onShowToast);
   });
 });

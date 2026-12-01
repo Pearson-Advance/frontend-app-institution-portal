@@ -3,7 +3,7 @@ import React from 'react';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithProviders } from 'test-utils';
 import * as sessionsApiModule from 'features/Sessions/data/sessionsApi';
-import { columns } from '../columns';
+import { columns, getColumns } from '../columns';
 
 jest.mock('@edx/frontend-platform/logging', () => ({
   logError: jest.fn(),
@@ -92,6 +92,8 @@ describe('ProgramDetailTable Columns Configuration', () => {
 
   const mockDeleteSession = jest.fn();
   const mockUpdateSession = jest.fn();
+  const mockOnShowToast = jest.fn();
+  const getActionsCell = () => getColumns(mockOnShowToast).find((col) => col.accessor === 'actions').Cell;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -158,6 +160,12 @@ describe('ProgramDetailTable Columns Configuration', () => {
     expect(screen.getByText('22')).toBeInTheDocument();
   });
 
+  test('keeps a default columns export with a no-op toast callback', () => {
+    expect(columns.map((col) => col.accessor)).toEqual(
+      getColumns().map((col) => col.accessor),
+    );
+  });
+
   test('renders formatted Start Date and End Date', () => {
     const startDateColumn = columns.find((col) => col.accessor === 'startDate');
     const endDateColumn = columns.find((col) => col.accessor === 'endDate');
@@ -172,7 +180,7 @@ describe('ProgramDetailTable Columns Configuration', () => {
   });
 
   const openEditModalFromDropdown = () => {
-    const ActionsCell = columns.find((col) => col.accessor === 'actions').Cell;
+    const ActionsCell = getActionsCell();
     renderWithProviders(<ActionsCell row={mockRowData} />);
 
     fireEvent.click(screen.getByTestId('dropdown-action'));
@@ -199,12 +207,12 @@ describe('ProgramDetailTable Columns Configuration', () => {
         sessionId: 'session-2026-spring',
         data: { name: 'Renamed session', start_date: '2026-04-15T00:00:00Z' },
       });
-      expect(screen.getByText('Session updated successfully.')).toBeInTheDocument();
+      expect(mockOnShowToast).toHaveBeenCalledWith('Session updated successfully.');
     });
     expect(screen.queryByTestId('add-session-modal')).not.toBeInTheDocument();
   });
 
-  test('closes the edit modal and shows the API error when the update fails', async () => {
+  test('keeps the edit modal open and shows the API error when the update fails', async () => {
     mockUpdateSession.mockReturnValue({
       unwrap: jest.fn().mockRejectedValue({
         status: 400,
@@ -216,16 +224,15 @@ describe('ProgramDetailTable Columns Configuration', () => {
     fireEvent.click(screen.getByRole('button', { name: /save edit modal/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(
+      expect(mockOnShowToast).toHaveBeenCalledWith(
         'Session could not be updated: This Institution already has a Run with that name for this Offering.',
-      )).toBeInTheDocument();
+      );
     });
-    expect(screen.queryByTestId('add-session-modal')).not.toBeInTheDocument();
+    expect(screen.getByTestId('add-session-modal')).toBeInTheDocument();
   });
 
   test('opens and closes EnrollStudentModal from action dropdown', async () => {
-    const actionsColumn = columns.find((col) => col.accessor === 'actions');
-    const ActionsCell = actionsColumn.Cell;
+    const ActionsCell = getActionsCell();
 
     renderWithProviders(<ActionsCell row={mockRowData} />);
 
@@ -243,11 +250,10 @@ describe('ProgramDetailTable Columns Configuration', () => {
     expect(screen.queryByTestId('enroll-student-modal')).not.toBeInTheDocument();
   });
 
-  test('handles successful session deletion and shows success Toast', async () => {
+  test('handles successful session deletion and reports the success toast', async () => {
     mockDeleteSession.mockReturnValue({ unwrap: jest.fn().mockResolvedValue({}) });
 
-    const actionsColumn = columns.find((col) => col.accessor === 'actions');
-    const ActionsCell = actionsColumn.Cell;
+    const ActionsCell = getActionsCell();
 
     renderWithProviders(<ActionsCell row={mockRowData} />);
 
@@ -264,7 +270,7 @@ describe('ProgramDetailTable Columns Configuration', () => {
 
     await waitFor(() => {
       expect(mockDeleteSession).toHaveBeenCalledWith('session-2026-spring');
-      expect(screen.getByText('Session deleted successfully.')).toBeInTheDocument();
+      expect(mockOnShowToast).toHaveBeenCalledWith('Session deleted successfully.');
     });
   });
 
@@ -279,7 +285,7 @@ describe('ProgramDetailTable Columns Configuration', () => {
       }),
     });
 
-    const ActionsCell = columns.find((col) => col.accessor === 'actions').Cell;
+    const ActionsCell = getActionsCell();
     renderWithProviders(<ActionsCell row={mockRowData} />);
 
     fireEvent.click(screen.getByTestId('dropdown-action'));
@@ -287,19 +293,18 @@ describe('ProgramDetailTable Columns Configuration', () => {
     fireEvent.click(screen.getByRole('button', { name: /confirm delete/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(
+      expect(mockOnShowToast).toHaveBeenCalledWith(
         'Cannot delete this session because some students have launched labs.',
-      )).toBeInTheDocument();
+      );
     });
     expect(screen.queryByTestId('delete-modal')).not.toBeInTheDocument();
   });
 
-  test('handles session deletion failure and shows error Toast', async () => {
+  test('handles session deletion failure and reports the error toast', async () => {
     const mockError = { message: 'Failed to delete session due to network error' };
     mockDeleteSession.mockReturnValue({ unwrap: jest.fn().mockRejectedValue(mockError) });
 
-    const actionsColumn = columns.find((col) => col.accessor === 'actions');
-    const ActionsCell = actionsColumn.Cell;
+    const ActionsCell = getActionsCell();
 
     renderWithProviders(<ActionsCell row={mockRowData} />);
 
@@ -314,7 +319,7 @@ describe('ProgramDetailTable Columns Configuration', () => {
 
     await waitFor(() => {
       expect(mockDeleteSession).toHaveBeenCalledWith('session-2026-spring');
-      expect(screen.getByText('Failed to delete session due to network error')).toBeInTheDocument();
+      expect(mockOnShowToast).toHaveBeenCalledWith('Failed to delete session due to network error');
     });
   });
 });

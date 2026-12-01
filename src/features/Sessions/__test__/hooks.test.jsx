@@ -64,7 +64,7 @@ describe('useEditSession', () => {
     expect(mockUpdateSession).toHaveBeenCalledWith({ sessionId: 'run-1', data: { name: 'Renamed' } });
   });
 
-  test('closes and shows the API error on failure', async () => {
+  test('keeps the modal open and shows the API error on failure', async () => {
     const apiError = { status: 400, data: { name: [DUPLICATED_NAME] } };
     mockUpdateSession.mockReturnValue({ unwrap: jest.fn().mockRejectedValue(apiError) });
     const { result } = renderEditHook();
@@ -73,7 +73,7 @@ describe('useEditSession', () => {
 
     expect(logError).toHaveBeenCalledWith(apiError);
     expect(onShowToast).toHaveBeenCalledWith(`Session could not be updated: ${DUPLICATED_NAME}`);
-    expect(onClose).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
