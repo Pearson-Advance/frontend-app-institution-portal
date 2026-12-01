@@ -3,7 +3,7 @@ import { camelCaseObject } from '@edx/frontend-platform';
 
 import {
   handleNewSession,
-  handleEditSession,
+  handleUpdateSession,
   handleDeleteSession,
   enrollStudentToSession,
   getSessionsByOffering,
@@ -11,7 +11,21 @@ import {
   getAllSessions,
 } from 'features/Sessions/data/api';
 import { studentsApi } from 'features/Students/data/studentsApi';
+import { programsApi } from 'features/Programs/data/programsApi';
 import { initialPage } from 'features/constants';
+
+// Session changes affect program data in another API slice (e.g. the sessions count
+// in the program detail card and the programs list), so it is refreshed on success.
+const PROGRAM_TAGS = ['ProgramDetail', 'Programs'];
+
+const invalidateProgramData = async (dispatch, queryFulfilled) => {
+  try {
+    await queryFulfilled;
+    dispatch(programsApi.util.invalidateTags(PROGRAM_TAGS));
+  } catch {
+    // Mutation failed; nothing to invalidate.
+  }
+};
 
 export const sessionsApi = createApi({
   reducerPath: 'sessionsApi',
@@ -104,12 +118,15 @@ export const sessionsApi = createApi({
           };
         }
       },
+      async onQueryStarted(_body, { dispatch, queryFulfilled }) {
+        await invalidateProgramData(dispatch, queryFulfilled);
+      },
       invalidatesTags: ['Sessions', 'SessionsOptions'],
     }),
-    editSession: builder.mutation({
-      async queryFn({ data, params }) {
+    updateSession: builder.mutation({
+      async queryFn({ sessionId, data }) {
         try {
-          const response = await handleEditSession(data, params);
+          const response = await handleUpdateSession(sessionId, data);
           return { data: response.data };
         } catch (error) {
           return {
@@ -121,7 +138,10 @@ export const sessionsApi = createApi({
           };
         }
       },
-      invalidatesTags: ['Sessions', 'SessionDetail'],
+      async onQueryStarted(_args, { dispatch, queryFulfilled }) {
+        await invalidateProgramData(dispatch, queryFulfilled);
+      },
+      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions'],
     }),
     deleteSession: builder.mutation({
       async queryFn(sessionId) {
@@ -129,10 +149,26 @@ export const sessionsApi = createApi({
           const response = await handleDeleteSession(sessionId);
           return { data: response.data };
         } catch (error) {
-          return { error: error?.response?.data || error?.message };
+          return {
+            error: {
+              status: error?.response?.status,
+              data: error?.response?.data,
+              message: error?.message,
+            },
+          };
         }
       },
-      invalidatesTags: ['Sessions', 'SessionsOptions'],
+      async onQueryStarted(_sessionId, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          // Deleting a session unenrolls its learners.
+          dispatch(studentsApi.util.invalidateTags(['StudentsClass']));
+          dispatch(programsApi.util.invalidateTags(PROGRAM_TAGS));
+        } catch {
+          // Mutation failed; nothing to invalidate.
+        }
+      },
+      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions'],
     }),
     enrollStudentInSession: builder.mutation({
       async queryFn({ offeringRunId, data }) {
@@ -166,7 +202,7 @@ export const {
   useGetSessionsListQuery,
   useGetSessionsByOfferingQuery,
   useAddSessionMutation,
-  useEditSessionMutation,
+  useUpdateSessionMutation,
   useDeleteSessionMutation,
   useEnrollStudentInSessionMutation,
   useGetSessionDetailQuery,

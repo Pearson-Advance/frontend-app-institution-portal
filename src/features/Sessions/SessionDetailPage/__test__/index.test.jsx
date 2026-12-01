@@ -3,17 +3,19 @@ import React from 'react';
 import {
   render, screen, fireEvent, within,
 } from '@testing-library/react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 
 import { useGetSessionDetailQuery } from 'features/Sessions/data/sessionsApi';
 import { useInstitutionIdQueryParam } from 'hooks';
+import { useEditSession } from 'features/Sessions/hooks';
 
 import SessionDetailPage from 'features/Sessions/SessionDetailPage';
 
 jest.mock('react-router-dom', () => ({
   useParams: jest.fn(),
   useNavigate: jest.fn(),
+  useSearchParams: jest.fn(),
 }));
 
 jest.mock('react-redux', () => ({
@@ -32,17 +34,37 @@ jest.mock('features/Sessions/data/sessionsApi', () => ({
   useGetSessionDetailQuery: jest.fn(),
 }));
 
+jest.mock('@openedx/paragon', () => ({
+  ...jest.requireActual('@openedx/paragon'),
+  Toast: ({ show, children }) => (show ? <div data-testid="session-detail-toast">{children}</div> : null),
+}));
+
 jest.mock('features/Main/LinkWithQuery', () => function MockLink({ to, children, className }) {
   return <a href={to} className={className} data-testid="back-link">{children}</a>;
 });
 
+jest.mock('features/Sessions/hooks', () => ({
+  useEditSession: jest.fn(({ onShowToast, onClose }) => ({
+    handleSubmit: () => {
+      onShowToast('Session updated successfully.');
+      onClose();
+    },
+    isLoading: false,
+  })),
+}));
+
 jest.mock('features/Sessions/AddSessionModal', () => function MockAddSessionModal({
-  isOpen, onClose, sessionData, isEditing,
+  isOpen, onClose, onSubmit, sessionData, isEditing,
 }) {
   return isOpen ? (
     <div data-testid="edit-session-modal">
-      <span>Edit Modal Active (isEditing: {String(isEditing)})</span>
-      <span data-testid="modal-session-name">{sessionData.name}</span>
+      <span data-testid="modal-is-editing">{String(isEditing)}</span>
+      <span data-testid="modal-session-id">{sessionData.sessionId}</span>
+      <span data-testid="modal-session-name">{sessionData.sessionName}</span>
+      <span data-testid="modal-session-start">{sessionData.startDate}</span>
+      <button onClick={() => onSubmit({ sessionName: 'Renamed', startDate: '2026-04-15' })} type="button">
+        Save Edit Modal
+      </button>
       <button onClick={onClose} type="button">Close Edit Modal</button>
     </div>
   ) : null;
@@ -91,6 +113,7 @@ describe('SessionDetailPage Component', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     useNavigate.mockReturnValue(mockNavigate);
+    useSearchParams.mockReturnValue([new URLSearchParams()]);
     useParams.mockReturnValue({ sessionId: encodeURIComponent('session-2026') });
     useInstitutionIdQueryParam.mockReturnValue(mockAddQueryParam);
     useSelector.mockReturnValue({ id: 'inst-1' });
@@ -113,7 +136,21 @@ describe('SessionDetailPage Component', () => {
     expect(cardValues[0]).toHaveTextContent('25');
     expect(cardValues[1]).toHaveTextContent('2');
 
-    expect(screen.getByTestId('back-link')).toHaveAttribute('href', '/programs');
+    expect(screen.getByTestId('back-link')).toHaveAttribute('href', '/sessions');
+  });
+
+  test('back link returns to the sessions table when opened without a program', () => {
+    render(<SessionDetailPage />);
+
+    expect(screen.getByTestId('back-link')).toHaveAttribute('href', '/sessions');
+  });
+
+  test('back link returns to the program detail page when opened from a program', () => {
+    useSearchParams.mockReturnValue([new URLSearchParams('programId=42')]);
+
+    render(<SessionDetailPage />);
+
+    expect(screen.getByTestId('back-link')).toHaveAttribute('href', '/programs/42');
   });
 
   test('omits start and end date labels if they are null', () => {
@@ -172,10 +209,25 @@ describe('SessionDetailPage Component', () => {
 
     const editModal = screen.getByTestId('edit-session-modal');
     expect(editModal).toBeInTheDocument();
+    expect(within(editModal).getByTestId('modal-is-editing')).toHaveTextContent('true');
+    expect(within(editModal).getByTestId('modal-session-id')).toHaveTextContent('session-2026');
     expect(within(editModal).getByTestId('modal-session-name')).toHaveTextContent('Spring 2026 Cohort');
+    expect(within(editModal).getByTestId('modal-session-start')).toHaveTextContent('2026-03-01T00:00:00Z');
 
     const closeBtn = screen.getByRole('button', { name: /close edit modal/i });
     fireEvent.click(closeBtn);
+    expect(screen.queryByTestId('edit-session-modal')).not.toBeInTheDocument();
+  });
+
+  test('submits the edit through useEditSession, shows the toast and closes the modal', () => {
+    render(<SessionDetailPage />);
+
+    expect(useEditSession).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'session-2026' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /edit session/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save edit modal/i }));
+
+    expect(screen.getByTestId('session-detail-toast')).toHaveTextContent('Session updated successfully.');
     expect(screen.queryByTestId('edit-session-modal')).not.toBeInTheDocument();
   });
 

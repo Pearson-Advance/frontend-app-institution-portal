@@ -1,7 +1,7 @@
-import React, { useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Container, useToggle } from '@openedx/paragon';
+import { Container, Toast, useToggle } from '@openedx/paragon';
 import { Button } from 'react-paragon-topaz';
 
 import LinkWithQuery from 'features/Main/LinkWithQuery';
@@ -10,6 +10,7 @@ import EnrollStudentModal from 'features/Sessions/EnrollStudentModal';
 import SessionDetailTable from 'features/Sessions/SessionDetailTable';
 
 import { useGetSessionDetailQuery } from 'features/Sessions/data/sessionsApi';
+import { useEditSession } from 'features/Sessions/hooks';
 import { useInstitutionIdQueryParam } from 'hooks';
 
 import { formatUTCDate } from 'helpers';
@@ -19,11 +20,21 @@ const SessionDetailPage = () => {
   const { sessionId } = useParams();
 
   const sessionIdDecoded = decodeURIComponent(sessionId);
+  const [searchParams] = useSearchParams();
+  const programId = searchParams.get('programId');
+  const backLink = programId ? `/programs/${encodeURIComponent(programId)}` : '/sessions';
   const addQueryParam = useInstitutionIdQueryParam();
   const institutionRef = useRef(undefined);
 
   const [isOpenEditSessionModal, openEditSessionModal, closeEditSessionModal] = useToggle(false);
   const [isOpenEnrollModal, openEnrollModal, closeEnrollModal] = useToggle(false);
+  const [toastMessage, setToastMessage] = useState('');
+
+  const { handleSubmit: handleEditSession, isLoading: isEditing } = useEditSession({
+    sessionId: sessionIdDecoded,
+    onShowToast: setToastMessage,
+    onClose: closeEditSessionModal,
+  });
 
   const institution = useSelector((state) => state.main.selectedInstitution);
   const {
@@ -54,9 +65,17 @@ const SessionDetailPage = () => {
 
   return (
     <Container className="px-5 mt-3">
+      <Toast
+        onClose={() => setToastMessage('')}
+        show={!!toastMessage}
+        className="toast-message"
+        data-testid="session-detail-toast"
+      >
+        {toastMessage}
+      </Toast>
       <div className="d-flex justify-content-between mb-3 flex-column flex-sm-row">
         <div className="d-flex align-items-center mb-3">
-          <LinkWithQuery to="/programs" className="mr-3 link">
+          <LinkWithQuery to={backLink} className="mr-3 link">
             <i className="fa-solid fa-arrow-left" />
           </LinkWithQuery>
           <div>
@@ -103,7 +122,13 @@ const SessionDetailPage = () => {
         <AddSessionModal
           isOpen={isOpenEditSessionModal}
           onClose={closeEditSessionModal}
-          sessionData={sessionInfo}
+          onSubmit={handleEditSession}
+          isLoading={isEditing}
+          sessionData={{
+            sessionId: sessionIdDecoded,
+            sessionName: sessionInfo.name,
+            startDate: sessionInfo.startDate,
+          }}
           isEditing
         />
         <EnrollStudentModal

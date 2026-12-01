@@ -233,6 +233,7 @@ describe('EnrollStudentModal Component', () => {
     ['non_field_errors', { non_field_errors: ['Session is closed.'] }, 'Session is closed.'],
     ['field-level errors', { identifiers: ['This field is required.'] }, 'identifiers: This field is required.'],
     ['plain-string data', 'Internal server error', 'Internal server error'],
+    ['an HTML error page', '<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>', 'An error occurred while attempting to enroll the student.'],
     ['no usable data (generic fallback)', undefined, 'An error occurred while attempting to enroll the student.'],
   ])('shows the API error message for %s', async (_label, data, expectedMessage) => {
     mockEnrollStudentInSession.mockReturnValue({

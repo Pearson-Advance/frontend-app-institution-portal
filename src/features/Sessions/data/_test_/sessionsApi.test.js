@@ -1,11 +1,20 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { sessionsApi } from 'features/Sessions/data/sessionsApi';
 import { studentsApi } from 'features/Students/data/studentsApi';
-import { enrollStudentToSession } from 'features/Sessions/data/api';
+import { programsApi } from 'features/Programs/data/programsApi';
+import {
+  handleNewSession,
+  enrollStudentToSession,
+  handleUpdateSession,
+  handleDeleteSession,
+} from 'features/Sessions/data/api';
 
 jest.mock('features/Sessions/data/api', () => ({
   ...jest.requireActual('features/Sessions/data/api'),
+  handleNewSession: jest.fn(),
   enrollStudentToSession: jest.fn(),
+  handleUpdateSession: jest.fn(),
+  handleDeleteSession: jest.fn(),
 }));
 
 const setupStore = () => {
@@ -19,11 +28,13 @@ const setupStore = () => {
     reducer: {
       [sessionsApi.reducerPath]: sessionsApi.reducer,
       [studentsApi.reducerPath]: studentsApi.reducer,
+      [programsApi.reducerPath]: programsApi.reducer,
     },
     middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(
       recordActions,
       sessionsApi.middleware,
       studentsApi.middleware,
+      programsApi.middleware,
     ),
   });
 
@@ -32,7 +43,13 @@ const setupStore = () => {
       && action.payload.includes('StudentsClass'),
   );
 
-  return { store, studentsClassInvalidations };
+  const programInvalidations = () => actions.filter(
+    (action) => programsApi.util.invalidateTags.match(action)
+      && action.payload.includes('ProgramDetail')
+      && action.payload.includes('Programs'),
+  );
+
+  return { store, studentsClassInvalidations, programInvalidations };
 };
 
 describe('sessionsApi enrollStudentInSession', () => {
@@ -78,5 +95,112 @@ describe('sessionsApi enrollStudentInSession', () => {
       message: 'Request failed',
     });
     expect(studentsClassInvalidations()).toHaveLength(0);
+  });
+});
+
+describe('sessionsApi updateSession', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('sends the session id and editable fields', async () => {
+    handleUpdateSession.mockResolvedValue({ data: { id: 'run-1', name: 'New name' } });
+    const { store } = setupStore();
+    const data = { name: 'New name', start_date: '2026-12-01T00:00:00Z' };
+
+    const result = await store.dispatch(
+      sessionsApi.endpoints.updateSession.initiate({ sessionId: 'run-1', data }),
+    );
+
+    expect(handleUpdateSession).toHaveBeenCalledWith('run-1', data);
+    expect(result.data).toEqual({ id: 'run-1', name: 'New name' });
+  });
+
+  test('returns status and backend errors on failure', async () => {
+    handleUpdateSession.mockRejectedValue({
+      message: 'Request failed',
+      response: { status: 400, data: { name: ['A session with this name already exists.'] } },
+    });
+    const { store } = setupStore();
+
+    const result = await store.dispatch(
+      sessionsApi.endpoints.updateSession.initiate({ sessionId: 'run-1', data: { name: 'Dup' } }),
+    );
+
+    expect(result.error).toEqual({
+      status: 400,
+      data: { name: ['A session with this name already exists.'] },
+      message: 'Request failed',
+    });
+  });
+});
+
+describe('sessionsApi deleteSession', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('deletes the session and invalidates StudentsClass', async () => {
+    handleDeleteSession.mockResolvedValue({ data: '' });
+    const { store, studentsClassInvalidations } = setupStore();
+
+    const result = await store.dispatch(
+      sessionsApi.endpoints.deleteSession.initiate('run-1'),
+    );
+
+    expect(handleDeleteSession).toHaveBeenCalledWith('run-1');
+    expect(result.error).toBeUndefined();
+    expect(studentsClassInvalidations()).toHaveLength(1);
+  });
+
+  test('returns the 409 payload when a learner has a launched lab', async () => {
+    const conflict = {
+      detail: 'Cannot delete this session.',
+      students_with_active_labs: ['a@example.com'],
+    };
+    handleDeleteSession.mockRejectedValue({
+      message: 'Request failed',
+      response: { status: 409, data: conflict },
+    });
+    const { store, studentsClassInvalidations } = setupStore();
+
+    const result = await store.dispatch(
+      sessionsApi.endpoints.deleteSession.initiate('run-1'),
+    );
+
+    expect(result.error).toEqual({ status: 409, data: conflict, message: 'Request failed' });
+    expect(studentsClassInvalidations()).toHaveLength(0);
+  });
+});
+
+describe('sessionsApi program data invalidation', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test.each([
+    ['addSession', handleNewSession, { name: 'New' }],
+    ['updateSession', handleUpdateSession, { sessionId: 'run-1', data: { name: 'Renamed' } }],
+    ['deleteSession', handleDeleteSession, 'run-1'],
+  ])('%s invalidates ProgramDetail and Programs on success', async (endpoint, apiFn, args) => {
+    apiFn.mockResolvedValue({ data: {} });
+    const { store, programInvalidations } = setupStore();
+
+    await store.dispatch(sessionsApi.endpoints[endpoint].initiate(args));
+
+    expect(programInvalidations()).toHaveLength(1);
+  });
+
+  test.each([
+    ['addSession', handleNewSession, { name: 'New' }],
+    ['updateSession', handleUpdateSession, { sessionId: 'run-1', data: { name: 'Renamed' } }],
+    ['deleteSession', handleDeleteSession, 'run-1'],
+  ])('%s does not invalidate program data on failure', async (endpoint, apiFn, args) => {
+    apiFn.mockRejectedValue({ message: 'Request failed', response: { status: 400, data: {} } });
+    const { store, programInvalidations } = setupStore();
+
+    await store.dispatch(sessionsApi.endpoints[endpoint].initiate(args));
+
+    expect(programInvalidations()).toHaveLength(0);
   });
 });

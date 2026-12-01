@@ -1,10 +1,10 @@
 /* eslint-disable react/prop-types */
 import React, { useState } from 'react';
-import { useSelector } from 'react-redux';
 import {
   Dropdown,
   IconButton,
   Icon,
+  useToggle,
 } from '@openedx/paragon';
 import { MoreHoriz } from '@openedx/paragon/icons';
 import { logError } from '@edx/frontend-platform/logging';
@@ -14,42 +14,44 @@ import { formatUTCDate } from 'helpers';
 
 import LinkWithQuery from 'features/Main/LinkWithQuery';
 import DeleteModal from 'features/Common/DeleteModal';
+import AddSessionModal from 'features/Sessions/AddSessionModal';
 import { sessionModalDeleteText } from 'features/constants';
 
 import {
   useDeleteSessionMutation,
-  useEditSessionMutation,
+  useUpdateSessionMutation,
 } from 'features/Sessions/data/sessionsApi';
+import { extractApiErrorMessage } from 'features/Sessions/data/utils';
+import { useEditSession } from 'features/Sessions/hooks';
 
 import 'assets/global.scss';
 
 const SessionActions = ({ row, onShowToast = () => {} }) => {
-  const institution = useSelector((state) => state.main.selectedInstitution);
-
   const {
     id,
-    offeringId,
+    name,
+    startDate,
     hidden,
   } = row.original;
 
   const [deleteSession, { isLoading: isDeleting }] = useDeleteSessionMutation();
-  const [editSession, { isLoading: isUpdatingVisibility }] = useEditSessionMutation();
+  const [updateSession, { isLoading: isUpdatingVisibility }] = useUpdateSessionMutation();
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isEditModalOpen, openEditModal, closeEditModal] = useToggle(false);
+  const { handleSubmit: handleEditSession, isLoading: isEditing } = useEditSession({
+    sessionId: id,
+    onShowToast,
+    onClose: closeEditModal,
+  });
 
   const handleToggleVisibility = async () => {
     const newHiddenState = !hidden;
 
     try {
-      await editSession({
-        data: {
-          offering_run_id: id,
-          offering_id: offeringId,
-          hidden: newHiddenState,
-        },
-        params: {
-          institution_id: institution?.id,
-        },
+      await updateSession({
+        sessionId: id,
+        data: { hidden: newHiddenState },
       }).unwrap();
 
       onShowToast(
@@ -59,9 +61,7 @@ const SessionActions = ({ row, onShowToast = () => {} }) => {
       );
     } catch (error) {
       logError(error);
-      onShowToast(
-        error?.data?.detail || error?.message || 'Could not update session visibility.',
-      );
+      onShowToast(extractApiErrorMessage(error, 'Could not update session visibility.'));
     }
   };
 
@@ -73,9 +73,7 @@ const SessionActions = ({ row, onShowToast = () => {} }) => {
     } catch (error) {
       logError(error);
       setIsDeleteModalOpen(false);
-      onShowToast(
-        error?.detail || error?.message || 'Could not delete session.',
-      );
+      onShowToast(extractApiErrorMessage(error, 'Could not delete session.'));
     }
   };
 
@@ -102,6 +100,11 @@ const SessionActions = ({ row, onShowToast = () => {} }) => {
             </LinkWithQuery>
           </Dropdown.Item>
 
+          <Dropdown.Item onClick={openEditModal}>
+            <i className="mb-1 mr-2 fa-solid fa-pencil" />
+            Edit session
+          </Dropdown.Item>
+
           <Dropdown.Item
             onClick={handleToggleVisibility}
             disabled={isUpdatingVisibility}
@@ -119,6 +122,15 @@ const SessionActions = ({ row, onShowToast = () => {} }) => {
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown>
+
+      <AddSessionModal
+        isOpen={isEditModalOpen}
+        onClose={closeEditModal}
+        onSubmit={handleEditSession}
+        isLoading={isEditing}
+        sessionData={{ sessionId: id, sessionName: name, startDate }}
+        isEditing
+      />
 
       <DeleteModal
         isLoading={isDeleting}
