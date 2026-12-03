@@ -6,7 +6,7 @@ import {
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 
-import { useGetSessionDetailQuery } from 'features/Sessions/data/sessionsApi';
+import { useGetSessionDetailQuery, useGetSessionClassesQuery } from 'features/Sessions/data/sessionsApi';
 import { useInstitutionIdQueryParam } from 'hooks';
 import { useEditSession } from 'features/Sessions/hooks';
 
@@ -32,6 +32,7 @@ jest.mock('helpers', () => ({
 
 jest.mock('features/Sessions/data/sessionsApi', () => ({
   useGetSessionDetailQuery: jest.fn(),
+  useGetSessionClassesQuery: jest.fn(),
 }));
 
 jest.mock('@openedx/paragon', () => ({
@@ -110,6 +111,16 @@ describe('SessionDetailPage Component', () => {
     endDate: '2026-06-30T00:00:00Z',
   };
 
+  const mockRefetchClasses = jest.fn();
+  const mockSessionClasses = {
+    count: 3,
+    results: [
+      { classId: 'ccx-1', className: 'Class 1' },
+      { classId: 'ccx-2', className: 'Class 2' },
+      { classId: 'ccx-3', className: 'Class 3' },
+    ],
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
     useNavigate.mockReturnValue(mockNavigate);
@@ -121,6 +132,12 @@ describe('SessionDetailPage Component', () => {
     useGetSessionDetailQuery.mockReturnValue({
       data: mockSessionData,
       isLoading: false,
+    });
+    useGetSessionClassesQuery.mockReturnValue({
+      data: mockSessionClasses,
+      isFetching: false,
+      isError: false,
+      refetch: mockRefetchClasses,
     });
   });
 
@@ -169,18 +186,51 @@ describe('SessionDetailPage Component', () => {
     expect(screen.queryByText(/End Date:/i)).not.toBeInTheDocument();
   });
 
-  test('passes data and loading state down to SessionDetailTable', () => {
-    useGetSessionDetailQuery.mockReturnValue({
-      data: mockSessionData,
-      isLoading: true,
+  test('feeds SessionDetailTable from the session classes query', () => {
+    useGetSessionClassesQuery.mockReturnValue({
+      data: mockSessionClasses,
+      isFetching: true,
+      isError: false,
+      refetch: mockRefetchClasses,
     });
 
     render(<SessionDetailPage />);
 
-    expect(screen.getByTestId('session-detail-table')).toBeInTheDocument();
+    expect(useGetSessionClassesQuery).toHaveBeenCalledWith(
+      { sessionId: 'session-2026', institutionId: 'inst-1' },
+      expect.objectContaining({ skip: false, refetchOnMountOrArgChange: true }),
+    );
     expect(screen.getByTestId('table-loading')).toHaveTextContent('true');
-    expect(screen.getByTestId('table-count')).toHaveTextContent('2');
-    expect(screen.getByTestId('table-items-length')).toHaveTextContent('2');
+    expect(screen.getByTestId('table-count')).toHaveTextContent('3');
+    expect(screen.getByTestId('table-items-length')).toHaveTextContent('3');
+  });
+
+  test('skips the session classes query until an institution is selected', () => {
+    useSelector.mockReturnValue(undefined);
+
+    render(<SessionDetailPage />);
+
+    expect(useGetSessionClassesQuery).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ skip: true }),
+    );
+  });
+
+  test('shows an error with a retry action when the classes cannot be loaded', () => {
+    useGetSessionClassesQuery.mockReturnValue({
+      data: undefined,
+      isFetching: false,
+      isError: true,
+      refetch: mockRefetchClasses,
+    });
+
+    render(<SessionDetailPage />);
+
+    expect(screen.queryByTestId('session-detail-table')).not.toBeInTheDocument();
+    expect(screen.getByText('The classes of this session could not be loaded.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }));
+    expect(mockRefetchClasses).toHaveBeenCalled();
   });
 
   test('handles opening and closing the Enroll Student modal', () => {

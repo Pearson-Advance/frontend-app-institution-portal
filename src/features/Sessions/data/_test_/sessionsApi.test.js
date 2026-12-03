@@ -1,12 +1,15 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { sessionsApi } from 'features/Sessions/data/sessionsApi';
 import { studentsApi } from 'features/Students/data/studentsApi';
+import { getAuthenticatedHttpClient } from '@edx/frontend-platform/auth';
+import { getConfig } from '@edx/frontend-platform';
 import { programsApi } from 'features/Programs/data/programsApi';
 import {
   handleNewSession,
   enrollStudentToSession,
   handleUpdateSession,
   handleDeleteSession,
+  getSessionClasses,
 } from 'features/Sessions/data/api';
 
 jest.mock('features/Sessions/data/api', () => ({
@@ -15,6 +18,15 @@ jest.mock('features/Sessions/data/api', () => ({
   enrollStudentToSession: jest.fn(),
   handleUpdateSession: jest.fn(),
   handleDeleteSession: jest.fn(),
+}));
+
+jest.mock('@edx/frontend-platform/auth', () => ({
+  getAuthenticatedHttpClient: jest.fn(),
+}));
+
+jest.mock('@edx/frontend-platform', () => ({
+  ...jest.requireActual('@edx/frontend-platform'),
+  getConfig: jest.fn(),
 }));
 
 const setupStore = () => {
@@ -202,5 +214,69 @@ describe('sessionsApi program data invalidation', () => {
     await store.dispatch(sessionsApi.endpoints[endpoint].initiate(args));
 
     expect(programInvalidations()).toHaveLength(0);
+  });
+});
+
+describe('sessionsApi getSessionClasses', () => {
+  const httpGet = jest.fn();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getConfig.mockReturnValue({ COURSE_OPERATIONS_API_V2_BASE_URL: 'http://api/v2' });
+    getAuthenticatedHttpClient.mockReturnValue({ get: httpGet });
+  });
+
+  test('requests the classes of the session filtered by offering run without pagination', () => {
+    httpGet.mockResolvedValue({ data: [] });
+
+    getSessionClasses('inst-1', '42');
+
+    expect(httpGet).toHaveBeenCalledWith('http://api/v2/classes/', {
+      params: { institution_id: 'inst-1', offering_run_id: '42', limit: false },
+    });
+  });
+
+  test('camelCases the classes and keeps the API order', async () => {
+    httpGet.mockResolvedValue({
+      data: [
+        { class_id: 'ccx-2', class_name: 'First', offering_sequence: 1 },
+        { class_id: 'ccx-1', class_name: 'Second', offering_sequence: 2 },
+      ],
+    });
+    const { store } = setupStore();
+
+    const result = await store.dispatch(
+      sessionsApi.endpoints.getSessionClasses.initiate({ institutionId: 'inst-1', sessionId: '42' }),
+    );
+
+    expect(result.data).toEqual({
+      count: 2,
+      results: [
+        { classId: 'ccx-2', className: 'First', offeringSequence: 1 },
+        { classId: 'ccx-1', className: 'Second', offeringSequence: 2 },
+      ],
+    });
+  });
+
+  test('supports paginated responses', async () => {
+    httpGet.mockResolvedValue({ data: { count: 1, results: [{ class_id: 'ccx-1' }] } });
+    const { store } = setupStore();
+
+    const result = await store.dispatch(
+      sessionsApi.endpoints.getSessionClasses.initiate({ institutionId: 'inst-1', sessionId: '42' }),
+    );
+
+    expect(result.data).toEqual({ count: 1, results: [{ classId: 'ccx-1' }] });
+  });
+
+  test('returns the status and message on error', async () => {
+    httpGet.mockRejectedValue({ message: 'Not found', response: { status: 404 } });
+    const { store } = setupStore();
+
+    const result = await store.dispatch(
+      sessionsApi.endpoints.getSessionClasses.initiate({ institutionId: 'inst-1', sessionId: '42' }),
+    );
+
+    expect(result.error).toEqual({ status: 404, message: 'Not found' });
   });
 });

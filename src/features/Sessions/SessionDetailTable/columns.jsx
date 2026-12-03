@@ -15,110 +15,100 @@ import LinkWithQuery from 'features/Main/LinkWithQuery';
 
 import 'assets/global.scss';
 
-const getColumns = ({ sessionId = '' } = {}) => [
+const ClassActions = ({ row, onClassUpdated }) => {
+  const {
+    classId,
+    className,
+    masterCourseId,
+    masterCourseName,
+    minStudentsAllowed,
+    maxStudents,
+    startDate,
+    endDate,
+  } = row.original;
+
+  const [isOpenEditClassModal, openEditClassModal, closeEditClassModal] = useToggle(false);
+
+  const handleCloseEditClassModal = () => {
+    closeEditClassModal();
+    onClassUpdated();
+  };
+
+  return (
+    <>
+      <Dropdown className="dropdowntpz">
+        <Dropdown.Toggle
+          id={`dropdown-${classId}`}
+          as={IconButton}
+          src={MoreHoriz}
+          iconAs={Icon}
+          variant="primary"
+          data-testid="dropdown-action"
+          alt="menu for actions"
+        />
+        <Dropdown.Menu popperConfig={{ strategy: 'fixed' }}>
+          <Dropdown.Item onClick={openEditClassModal}>
+            <i className="fa-solid fa-pencil mr-2 mb-1" />
+            Edit class
+          </Dropdown.Item>
+          <Dropdown.Item>
+            <LinkWithQuery
+              to={`/manage-instructors/${encodeURIComponent(masterCourseId)}/${encodeURIComponent(classId)}`}
+              className="text-truncate text-decoration-none custom-text-black"
+            >
+              <i className="fa-regular fa-chalkboard-user mr-2 mb-1" />
+              Manage Instructors
+            </LinkWithQuery>
+          </Dropdown.Item>
+        </Dropdown.Menu>
+      </Dropdown>
+      <AddClass
+        isOpen={isOpenEditClassModal}
+        onClose={handleCloseEditClassModal}
+        courseInfo={{
+          masterCourseName,
+          masterCourseId,
+          classId,
+          className,
+          startDate,
+          endDate,
+          minStudents: minStudentsAllowed,
+          maxStudents,
+        }}
+        isEditing
+      />
+    </>
+  );
+};
+
+const getColumns = ({ sessionId = '', onClassUpdated = () => {} } = {}) => [
   {
     Header: '',
     accessor: 'actions',
     cellClassName: 'dropdownColumn',
     disableSortBy: true,
-    Cell: ({ row }) => {
-      const {
-        id,
-        classId,
-        ccxId,
-        className,
-        courseId,
-        masterCourseId,
-        masterCourseName,
-        minStudents,
-        maxStudents,
-        startDate,
-        endDate,
-      } = row.original;
-
-      const resolvedClassId = classId || ccxId || id;
-      const resolvedCourseId = masterCourseId || courseId;
-
-      const [isOpenEditClassModal, openEditClassModal, closeEditClassModal] = useToggle(false);
-
-      return (
-        <>
-          <Dropdown className="dropdowntpz">
-            <Dropdown.Toggle
-              id={`dropdown-${resolvedClassId}`}
-              as={IconButton}
-              src={MoreHoriz}
-              iconAs={Icon}
-              variant="primary"
-              data-testid="dropdown-action"
-              alt="menu for actions"
-            />
-            <Dropdown.Menu popperConfig={{ strategy: 'fixed' }}>
-              <Dropdown.Item onClick={openEditClassModal}>
-                <i className="fa-solid fa-pencil mr-2 mb-1" />
-                Edit class
-              </Dropdown.Item>
-              <Dropdown.Item>
-                <LinkWithQuery
-                  to={`/manage-instructors/${encodeURIComponent(resolvedCourseId)}/${encodeURIComponent(resolvedClassId)}`}
-                  className="text-truncate text-decoration-none custom-text-black"
-                >
-                  <i className="fa-regular fa-chalkboard-user mr-2 mb-1" />
-                  Manage Instructors
-                </LinkWithQuery>
-              </Dropdown.Item>
-            </Dropdown.Menu>
-          </Dropdown>
-          <AddClass
-            isOpen={isOpenEditClassModal}
-            onClose={closeEditClassModal}
-            courseInfo={{
-              masterCourseName,
-              masterCourseId: resolvedCourseId,
-              classId: resolvedClassId,
-              className: className || ccxId,
-              startDate,
-              endDate,
-              minStudents,
-              maxStudents,
-            }}
-            isEditing
-          />
-        </>
-      );
-    },
+    Cell: ({ row }) => <ClassActions row={row} onClassUpdated={onClassUpdated} />,
   },
   {
     Header: 'Class Name',
-    accessor: 'ccxId',
+    accessor: 'className',
     Cell: ({ row }) => {
-      const {
-        id,
-        classId,
-        ccxId,
-        className,
-        courseId,
-        masterCourseId,
-      } = row.original;
-
-      const resolvedClassId = classId || ccxId || id;
-      const resolvedCourseId = masterCourseId || courseId;
-      const displayLabel = className || ccxId || '-';
+      const { classId, className, masterCourseId } = row.original;
 
       return (
         <LinkWithQuery
-          to={`/sessions/${encodeURIComponent(sessionId)}/${encodeURIComponent(resolvedCourseId)}/${encodeURIComponent(resolvedClassId)}`}
+          to={`/sessions/${encodeURIComponent(sessionId)}/${encodeURIComponent(masterCourseId)}/${encodeURIComponent(classId)}`}
           className="link"
         >
-          {displayLabel}
+          {className || classId || '-'}
         </LinkWithQuery>
       );
     },
   },
   {
     Header: 'Course Name',
-    accessor: 'courseId',
-    Cell: ({ row }) => <span>{row.original.courseName || row.original.courseId || '-'}</span>,
+    accessor: 'masterCourseName',
+    Cell: ({ row }) => <span>{row.original.masterCourseName || row.original.masterCourseId || '-'}</span>,
   },
   {
     Header: 'Instructors',
@@ -141,8 +131,8 @@ const getColumns = ({ sessionId = '' } = {}) => [
   },
   {
     Header: 'Min',
-    accessor: 'minStudents',
-    Cell: ({ row }) => <span>{row.values.minStudents ?? '-'}</span>,
+    accessor: 'minStudentsAllowed',
+    Cell: ({ row }) => <span>{row.values.minStudentsAllowed ?? '-'}</span>,
   },
   {
     Header: 'Max',

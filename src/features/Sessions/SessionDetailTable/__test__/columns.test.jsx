@@ -9,8 +9,16 @@ jest.mock('helpers', () => ({
   formatInstructorsWithStatus: jest.fn((instructors) => instructors?.map((i) => i.name) || []),
 }));
 
-jest.mock('features/Courses/AddClass', () => function MockAddClass({ isOpen, isEditing }) {
-  return isOpen ? <div data-testid="add-class-modal">AddClass Modal (isEditing: {String(isEditing)})</div> : null;
+jest.mock('features/Courses/AddClass', () => function MockAddClass({
+  isOpen, isEditing, onClose, courseInfo,
+}) {
+  return isOpen ? (
+    <div data-testid="add-class-modal">
+      AddClass Modal (isEditing: {String(isEditing)})
+      <span data-testid="add-class-min">{courseInfo.minStudents}</span>
+      <button type="button" onClick={onClose}>Close AddClass</button>
+    </div>
+  ) : null;
 });
 
 jest.mock('features/Main/LinkWithQuery', () => function MockLinkWithQuery({ to, children, className }) {
@@ -21,10 +29,9 @@ describe('SessionDetailTable columns', () => {
   const mockRowData = {
     classId: 'class-123',
     className: 'CS101 - Section A',
-    courseName: 'Intro to CS',
     masterCourseId: 'course-v1:EdX+CS101',
     masterCourseName: 'Intro to CS Master',
-    minStudents: 10,
+    minStudentsAllowed: 10,
     maxStudents: 30,
     numberOfStudents: 20,
     startDate: '2026-03-01',
@@ -42,8 +49,8 @@ describe('SessionDetailTable columns', () => {
         original: data,
         values: {
           className: data.className,
-          courseName: data.courseName,
-          minStudents: data.minStudents,
+          masterCourseName: data.masterCourseName,
+          minStudentsAllowed: data.minStudentsAllowed,
           maxStudents: data.maxStudents,
           numberOfStudents: data.numberOfStudents,
           startDate: data.startDate,
@@ -53,8 +60,10 @@ describe('SessionDetailTable columns', () => {
     };
   };
 
+  const onClassUpdated = jest.fn();
+
   const renderCell = (columnHeader, props) => {
-    const columns = getColumns({ sessionId: 'session-2026-spring' });
+    const columns = getColumns({ sessionId: 'session-2026-spring', onClassUpdated });
     const column = columns.find((col) => col.Header === columnHeader || col.accessor === columnHeader);
     const CellComponent = column.Cell;
 
@@ -83,6 +92,19 @@ describe('SessionDetailTable columns', () => {
 
       fireEvent.click(editOption);
       expect(screen.getByTestId('add-class-modal')).toBeInTheDocument();
+      expect(screen.getByTestId('add-class-min')).toHaveTextContent('10');
+    });
+
+    test('reloads the session classes when the Edit Class modal closes', () => {
+      onClassUpdated.mockClear();
+      renderCell('', createCellProps('actions'));
+
+      fireEvent.click(screen.getByTestId('dropdown-action'));
+      fireEvent.click(screen.getByText('Edit class'));
+      fireEvent.click(screen.getByText('Close AddClass'));
+
+      expect(onClassUpdated).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('add-class-modal')).not.toBeInTheDocument();
     });
 
     test('renders correct link path for Manage Instructors option', () => {
@@ -106,9 +128,9 @@ describe('SessionDetailTable columns', () => {
       renderCell('Class Name', classNameProps);
       expect(screen.getByText(mockRowData.className)).toBeInTheDocument();
 
-      const courseNameProps = createCellProps('courseName');
+      const courseNameProps = createCellProps('masterCourseName');
       renderCell('Course Name', courseNameProps);
-      expect(screen.getByText(mockRowData.courseName)).toBeInTheDocument();
+      expect(screen.getByText(mockRowData.masterCourseName)).toBeInTheDocument();
     });
 
     test('renders Class Name as a link to the session class detail view', () => {
@@ -140,7 +162,7 @@ describe('SessionDetailTable columns', () => {
     });
 
     test('renders Min, Max, and Students Enrolled values', () => {
-      renderCell('Min', createCellProps('minStudents'));
+      renderCell('Min', createCellProps('minStudentsAllowed'));
       expect(screen.getByText('10')).toBeInTheDocument();
 
       renderCell('Max', createCellProps('maxStudents'));
