@@ -9,20 +9,16 @@ import {
   useToggle,
 } from '@openedx/paragon';
 import { Button } from 'react-paragon-topaz';
-import { logError } from '@edx/frontend-platform/logging';
 
 import LinkWithQuery from 'features/Main/LinkWithQuery';
 import AddSessionModal from 'features/Sessions/AddSessionModal';
 import ProgramDetailTable from 'features/Programs/ProgramDetailTable';
 
 import { useGetProgramDetailQuery, useGetInstitutionLicensesQuery } from 'features/Programs/data/programsApi';
-import {
-  useGetSessionsByOfferingQuery,
-  useAddSessionMutation,
-} from 'features/Sessions/data/sessionsApi';
+import { useGetSessionsByOfferingQuery } from 'features/Sessions/data/sessionsApi';
+import { useCreateSession } from 'features/Sessions/hooks';
 import { initialPage } from 'features/constants';
 import { useInstitutionIdQueryParam } from 'hooks';
-import { formatUTCDate, buildFilterParams } from 'helpers';
 
 const EMPTY_LICENSE_OPTIONS = [];
 
@@ -81,12 +77,25 @@ const ProgramDetailPage = () => {
     { skip: !institution?.id },
   );
 
-  const [addSession, { isLoading: isCreatingSession }] = useAddSessionMutation();
-
   const handleShowToast = useCallback((message) => {
     setToastMessage(message);
     setShowToast(true);
   }, []);
+
+  const {
+    handleSubmit: handleCreateSession,
+    handleRetry: handleRetrySession,
+    handleClose: handleCloseAddModal,
+    isLoading: isCreatingSession,
+    isRetrying: isRetryingSession,
+    isRetryable,
+    retryMessage,
+  } = useCreateSession({
+    offeringId: programIdDecoded,
+    institutionId: institution?.id,
+    onShowToast: handleShowToast,
+    onClose: closeAddModal,
+  });
 
   const handlePagination = (targetPage) => {
     setCurrentPage(targetPage);
@@ -94,54 +103,6 @@ const ProgramDetailPage = () => {
 
   const handleViewCourses = () => {
     navigate(addQueryParam(`/programs/${encodeURIComponent(programIdDecoded)}/courses`));
-  };
-
-  const getApiErrorMessage = (error) => {
-    const errorData = error?.data;
-
-    if (errorData && typeof errorData === 'object') {
-      if (errorData.detail) { return errorData.detail; }
-      if (errorData.message) { return errorData.message; }
-      if (Array.isArray(errorData.non_field_errors)) {
-        return errorData.non_field_errors.join(' ');
-      }
-
-      const fieldErrors = Object.entries(errorData)
-        .map(([field, msgs]) => `${field}: ${Array.isArray(msgs) ? msgs.join(', ') : msgs}`)
-        .join('\n');
-
-      if (fieldErrors) { return fieldErrors; }
-    }
-
-    return 'An unexpected error occurred while creating the session.';
-  };
-
-  const handleCreateSession = async (formData) => {
-    const body = buildFilterParams({
-      offering_id: Number(programIdDecoded),
-      institution_id: institution?.id,
-      license_id: Number(formData.licenseId),
-      name: formData.sessionName.trim(),
-      start_date: formatUTCDate(formData.startDate, "yyyy-MM-dd'T'00:00:00'Z'"),
-    });
-
-    try {
-      const result = await addSession(body).unwrap();
-
-      if (result?.status === 'creation_failed') {
-        setToastMessage('Session created with issues. Some course classes failed to initialize.');
-      } else {
-        setToastMessage('Session created successfully.');
-      }
-
-      setShowToast(true);
-      return closeAddModal();
-    } catch (error) {
-      logError(error);
-      setToastMessage(getApiErrorMessage(error));
-      setShowToast(true);
-      return closeAddModal();
-    }
   };
 
   useEffect(() => {
@@ -188,9 +149,13 @@ const ProgramDetailPage = () => {
         <Button onClick={openAddModal}>Add session</Button>
         <AddSessionModal
           isOpen={isOpenAddModal}
-          onClose={closeAddModal}
+          onClose={handleCloseAddModal}
           onSubmit={handleCreateSession}
           isLoading={isCreatingSession}
+          isRetryable={isRetryable}
+          retryMessage={retryMessage}
+          onRetry={handleRetrySession}
+          isRetrying={isRetryingSession}
           showToast={showToast}
           setShowToast={setShowToast}
           toastMessage={toastMessage}

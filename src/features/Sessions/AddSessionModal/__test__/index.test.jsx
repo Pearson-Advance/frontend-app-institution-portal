@@ -185,4 +185,52 @@ describe('AddSessionModal Component', () => {
 
     expect(screen.getByText('Session created successfully.')).toBeInTheDocument();
   });
+
+  describe('retry mode', () => {
+    const retryProps = {
+      ...defaultProps,
+      licenseOptions: [{ value: 15, label: 'License 15' }],
+      isRetryable: true,
+      onRetry: jest.fn(),
+    };
+
+    test('shows the retry alert, locks the form and calls onRetry instead of onSubmit', async () => {
+      renderWithProviders(<AddSessionModal {...retryProps} />);
+
+      expect(screen.getByTestId('session-retry-alert')).toBeInTheDocument();
+      expect(screen.getByTestId('session_name_input')).toBeDisabled();
+      expect(screen.getByTestId('start_date_input')).toBeDisabled();
+      expect(screen.queryByRole('button', { name: /add session/i })).not.toBeInTheDocument();
+
+      const retryButton = screen.getByRole('button', { name: 'Retry' });
+      expect(retryButton).toBeEnabled();
+      fireEvent.click(retryButton);
+
+      await waitFor(() => expect(retryProps.onRetry).toHaveBeenCalled());
+      expect(defaultProps.onSubmit).not.toHaveBeenCalled();
+    });
+
+    test('shows the retry message inside the modal', () => {
+      renderWithProviders(
+        <AddSessionModal {...retryProps} retryMessage="Some course classes still failed to initialize." />,
+      );
+
+      expect(screen.getByTestId('session-retry-alert'))
+        .toHaveTextContent('Some course classes still failed to initialize.');
+    });
+
+    test('disables the retry and cancel buttons while retrying', () => {
+      renderWithProviders(<AddSessionModal {...retryProps} isRetrying />);
+
+      expect(screen.getByRole('button', { name: /retrying/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /cancel/i })).toBeDisabled();
+    });
+
+    test('is ignored in edition mode', () => {
+      renderWithProviders(<AddSessionModal {...retryProps} isEditing sessionData={{ sessionName: 'S' }} />);
+
+      expect(screen.queryByTestId('session-retry-alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /save changes/i })).toBeInTheDocument();
+    });
+  });
 });

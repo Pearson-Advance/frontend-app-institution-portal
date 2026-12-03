@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import React, { useState } from 'react';
-import { useSelector, useDispatch } from 'react-redux';
+import { useSelector } from 'react-redux';
 
 import {
   Dropdown,
@@ -9,39 +9,15 @@ import {
   useToggle,
 } from '@openedx/paragon';
 import { MoreHoriz } from '@openedx/paragon/icons';
-import { logError } from '@edx/frontend-platform/logging';
 
 import AddSessionModal from 'features/Sessions/AddSessionModal';
 import LinkWithQuery from 'features/Main/LinkWithQuery';
-import { useAddSessionMutation } from 'features/Sessions/data/sessionsApi';
-import { programsApi, useGetInstitutionLicensesQuery } from 'features/Programs/data/programsApi';
-
-import { formatUTCDate, buildFilterParams } from 'helpers';
+import { useCreateSession } from 'features/Sessions/hooks';
+import { useGetInstitutionLicensesQuery } from 'features/Programs/data/programsApi';
 
 const EMPTY_LICENSE_OPTIONS = [];
 
-const getApiErrorMessage = (error) => {
-  const errorData = error?.data;
-
-  if (errorData && typeof errorData === 'object') {
-    if (errorData.detail) { return errorData.detail; }
-    if (errorData.message) { return errorData.message; }
-    if (Array.isArray(errorData.non_field_errors)) {
-      return errorData.non_field_errors.join(' ');
-    }
-
-    const fieldErrors = Object.entries(errorData)
-      .map(([field, msgs]) => `${field}: ${Array.isArray(msgs) ? msgs.join(', ') : msgs}`)
-      .join('\n');
-
-    if (fieldErrors) { return fieldErrors; }
-  }
-
-  return 'An unexpected error occurred while creating the session.';
-};
-
 const ProgramActions = ({ row }) => {
-  const dispatch = useDispatch();
   const institution = useSelector((state) => state.main.selectedInstitution);
 
   const { id } = row.original;
@@ -59,36 +35,25 @@ const ProgramActions = ({ row }) => {
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
-  const [addSession, { isLoading: isCreatingSession }] = useAddSessionMutation();
-
-  const handleCreateSession = async (formData) => {
-    const body = buildFilterParams({
-      offering_id: Number(id),
-      institution_id: institution?.id,
-      license_id: Number(formData.licenseId),
-      name: formData.sessionName.trim(),
-      start_date: formatUTCDate(formData.startDate, "yyyy-MM-dd'T'00:00:00'Z'"),
-    });
-
-    try {
-      const result = await addSession(body).unwrap();
-
-      if (result?.status === 'creation_failed') {
-        setToastMessage('Session created with issues. Some course classes failed to initialize.');
-      } else {
-        setToastMessage('Session created successfully.');
-      }
-
-      dispatch(programsApi.util.invalidateTags(['ProgramDetail', 'Programs']));
-      setShowToast(true);
-      return closeCreateSession();
-    } catch (error) {
-      logError(error);
-      setToastMessage(getApiErrorMessage(error));
-      setShowToast(true);
-      return closeCreateSession();
-    }
+  const handleShowToast = (message) => {
+    setToastMessage(message);
+    setShowToast(true);
   };
+
+  const {
+    handleSubmit: handleCreateSession,
+    handleRetry: handleRetrySession,
+    handleClose: handleCloseCreateSession,
+    isLoading: isCreatingSession,
+    isRetrying: isRetryingSession,
+    isRetryable,
+    retryMessage,
+  } = useCreateSession({
+    offeringId: id,
+    institutionId: institution?.id,
+    onShowToast: handleShowToast,
+    onClose: closeCreateSession,
+  });
 
   return (
     <>
@@ -111,9 +76,13 @@ const ProgramActions = ({ row }) => {
       </Dropdown>
       <AddSessionModal
         isOpen={isCreateSessionOpen}
-        onClose={closeCreateSession}
+        onClose={handleCloseCreateSession}
         onSubmit={handleCreateSession}
         isLoading={isCreatingSession}
+        isRetryable={isRetryable}
+        retryMessage={retryMessage}
+        onRetry={handleRetrySession}
+        isRetrying={isRetryingSession}
         showToast={showToast}
         setShowToast={setShowToast}
         toastMessage={toastMessage}

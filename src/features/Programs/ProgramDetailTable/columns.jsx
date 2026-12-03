@@ -9,19 +9,20 @@ import {
 } from '@openedx/paragon';
 import { MoreHoriz } from '@openedx/paragon/icons';
 import { logError } from '@edx/frontend-platform/logging';
+import { Badge } from 'react-paragon-topaz';
 
 import { formatUTCDate } from 'helpers';
 
 import AddSessionModal from 'features/Sessions/AddSessionModal';
 import DeleteModal from 'features/Common/DeleteModal';
-import LinkWithQuery from 'features/Main/LinkWithQuery';
 import EnrollStudentModal from 'features/Sessions/EnrollStudentModal';
+import LinkWithQuery from 'features/Main/LinkWithQuery';
 
 import { sessionModalDeleteText } from 'features/constants';
 
 import { useDeleteSessionMutation } from 'features/Sessions/data/sessionsApi';
-import { useEditSession } from 'features/Sessions/hooks';
-import { extractApiErrorMessage } from 'features/Sessions/data/utils';
+import { useEditSession, useRetrySession } from 'features/Sessions/hooks';
+import { extractApiErrorMessage, isSessionCreationFailed } from 'features/Sessions/data/utils';
 
 import 'assets/global.scss';
 
@@ -43,6 +44,8 @@ const SessionRowActions = ({ row, onShowToast = () => {} }) => {
     onShowToast,
     onClose: closeEditModal,
   });
+  const { handleRetry, isLoading: isRetrying } = useRetrySession({ sessionId: id, onShowToast });
+  const creationFailed = isSessionCreationFailed(row.original);
 
   const handleDeleteSession = async (sessionId) => {
     try {
@@ -68,6 +71,12 @@ const SessionRowActions = ({ row, onShowToast = () => {} }) => {
           alt="menu for actions"
         />
         <Dropdown.Menu popperConfig={{ strategy: 'fixed' }}>
+          {creationFailed && (
+            <Dropdown.Item onClick={handleRetry} disabled={isRetrying}>
+              <i className="fa-solid fa-rotate-right mr-2 mb-1" />
+              {isRetrying ? 'Retrying...' : 'Retry creation'}
+            </Dropdown.Item>
+          )}
           <Dropdown.Item onClick={openEditModal}>
             <i className="fa-solid fa-pencil mr-2 mb-1" />
             Edit session
@@ -114,12 +123,17 @@ const SessionRowActions = ({ row, onShowToast = () => {} }) => {
 const SessionNameCell = ({ row }) => {
   const { programId } = useParams();
   return (
-    <LinkWithQuery
-      to={`/sessions/${encodeURIComponent(row.original.id)}?programId=${encodeURIComponent(programId)}`}
-      className="link"
-    >
-      {row.values.name}
-    </LinkWithQuery>
+    <>
+      <LinkWithQuery
+        to={`/sessions/${encodeURIComponent(row.original.id)}?programId=${encodeURIComponent(programId)}`}
+        className="link"
+      >
+        {row.values.name}
+      </LinkWithQuery>
+      {isSessionCreationFailed(row.original) && (
+        <Badge variant="danger" light className="ml-2">Creation failed</Badge>
+      )}
+    </>
   );
 };
 

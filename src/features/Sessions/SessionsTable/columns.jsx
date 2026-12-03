@@ -21,8 +21,8 @@ import {
   useDeleteSessionMutation,
   useUpdateSessionMutation,
 } from 'features/Sessions/data/sessionsApi';
-import { extractApiErrorMessage } from 'features/Sessions/data/utils';
-import { useEditSession } from 'features/Sessions/hooks';
+import { extractApiErrorMessage, isSessionCreationFailed } from 'features/Sessions/data/utils';
+import { useEditSession, useRetrySession } from 'features/Sessions/hooks';
 
 import 'assets/global.scss';
 
@@ -44,6 +44,8 @@ const SessionActions = ({ row, onShowToast = () => {} }) => {
     onShowToast,
     onClose: closeEditModal,
   });
+  const { handleRetry, isLoading: isRetrying } = useRetrySession({ sessionId: id, onShowToast });
+  const creationFailed = isSessionCreationFailed(row.original);
 
   const handleToggleVisibility = async () => {
     const newHiddenState = !hidden;
@@ -90,6 +92,12 @@ const SessionActions = ({ row, onShowToast = () => {} }) => {
           alt="menu for actions"
         />
         <Dropdown.Menu popperConfig={{ strategy: 'fixed' }}>
+          {creationFailed && (
+            <Dropdown.Item onClick={handleRetry} disabled={isRetrying}>
+              <i className="mb-1 mr-2 fa-solid fa-rotate-right" />
+              {isRetrying ? 'Retrying...' : 'Retry creation'}
+            </Dropdown.Item>
+          )}
           <Dropdown.Item>
             <LinkWithQuery
               to={`/sessions/${encodeURIComponent(id)}`}
@@ -156,12 +164,17 @@ const getColumns = (onShowToast) => [
     Header: 'Session',
     accessor: 'name',
     Cell: ({ row }) => (
-      <LinkWithQuery
-        to={`/sessions/${encodeURIComponent(row.original.id)}`}
-        className="link"
-      >
-        {row.values.name}
-      </LinkWithQuery>
+      <>
+        <LinkWithQuery
+          to={`/sessions/${encodeURIComponent(row.original.id)}`}
+          className="link"
+        >
+          {row.values.name}
+        </LinkWithQuery>
+        {isSessionCreationFailed(row.original) && (
+          <Badge variant="danger" light className="ml-2">Creation failed</Badge>
+        )}
+      </>
     ),
   },
   {

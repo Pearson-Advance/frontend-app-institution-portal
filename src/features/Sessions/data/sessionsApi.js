@@ -5,6 +5,7 @@ import {
   handleNewSession,
   handleUpdateSession,
   handleDeleteSession,
+  retrySessionCreation,
   enrollStudentToSession,
   getSessionsByOffering,
   getSessionDetail,
@@ -170,6 +171,27 @@ export const sessionsApi = createApi({
       },
       invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions'],
     }),
+    retrySession: builder.mutation({
+      async queryFn(sessionId) {
+        try {
+          const response = await retrySessionCreation(sessionId);
+          return { data: camelCaseObject(response.data) };
+        } catch (error) {
+          return {
+            error: {
+              status: error?.response?.status,
+              data: error?.response?.data,
+              message: error?.message,
+            },
+          };
+        }
+      },
+      async onQueryStarted(_sessionId, { dispatch, queryFulfilled }) {
+        await invalidateProgramData(dispatch, queryFulfilled);
+      },
+      // Also invalidated on error: a 400 (e.g. already active) means the cached status is stale.
+      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions'],
+    }),
     enrollStudentInSession: builder.mutation({
       async queryFn({ offeringRunId, data }) {
         try {
@@ -204,6 +226,7 @@ export const {
   useAddSessionMutation,
   useUpdateSessionMutation,
   useDeleteSessionMutation,
+  useRetrySessionMutation,
   useEnrollStudentInSessionMutation,
   useGetSessionDetailQuery,
 } = sessionsApi;
