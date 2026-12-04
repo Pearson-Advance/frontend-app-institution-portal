@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Container, Toast, useToggle } from '@openedx/paragon';
+import {
+  Alert, Container, Toast, useToggle,
+} from '@openedx/paragon';
 import { Button } from 'react-paragon-topaz';
 
 import LinkWithQuery from 'features/Main/LinkWithQuery';
@@ -10,7 +12,8 @@ import EnrollStudentModal from 'features/Sessions/EnrollStudentModal';
 import SessionDetailTable from 'features/Sessions/SessionDetailTable';
 
 import { useGetSessionDetailQuery } from 'features/Sessions/data/sessionsApi';
-import { useEditSession } from 'features/Sessions/hooks';
+import { useEditSession, useRetrySession } from 'features/Sessions/hooks';
+import { isSessionCreationFailed } from 'features/Sessions/data/utils';
 import { useInstitutionIdQueryParam } from 'hooks';
 
 import { formatUTCDate } from 'helpers';
@@ -34,6 +37,11 @@ const SessionDetailPage = () => {
     sessionId: sessionIdDecoded,
     onShowToast: setToastMessage,
     onClose: closeEditSessionModal,
+  });
+
+  const { handleRetry, isLoading: isRetrying } = useRetrySession({
+    sessionId: sessionIdDecoded,
+    onShowToast: setToastMessage,
   });
 
   const institution = useSelector((state) => state.main.selectedInstitution);
@@ -108,6 +116,23 @@ const SessionDetailPage = () => {
           </div>
         </div>
       </div>
+
+      {isSessionCreationFailed(sessionInfo) && (
+        <Alert
+          variant="danger"
+          data-testid="session-creation-failed-alert"
+          actions={[
+            <Button key="retry" onClick={handleRetry} disabled={isRetrying}>
+              {isRetrying ? 'Retrying...' : 'Retry creation'}
+            </Button>,
+          ]}
+        >
+          <Alert.Heading>Session creation incomplete</Alert.Heading>
+          <p className="mb-0">
+            Some course classes failed to initialize. Retry the creation to complete this session.
+          </p>
+        </Alert>
+      )}
 
       <div className="d-flex justify-content-end align-items-center my-3">
         <Button onClick={openEnrollModal} variant="outline-primary" className="mr-3 btn-outline-primary">

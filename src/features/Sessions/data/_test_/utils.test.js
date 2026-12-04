@@ -6,6 +6,8 @@ import {
   mergeEnrollmentResults,
   groupEnrollmentResults,
   extractApiErrorMessage,
+  SESSION_STATUS,
+  isSessionCreationFailed,
 } from 'features/Sessions/data/utils';
 
 describe('Sessions data utils', () => {
@@ -152,5 +154,13 @@ describe('Sessions data utils', () => {
       expect(extractApiErrorMessage(undefined)).toBe(DEFAULT_ENROLLMENT_ERROR);
       expect(extractApiErrorMessage({ data: '' })).toBe(DEFAULT_ENROLLMENT_ERROR);
     });
+  });
+});
+
+describe('isSessionCreationFailed', () => {
+  test('is true only for creation_failed sessions', () => {
+    expect(isSessionCreationFailed({ status: SESSION_STATUS.CREATION_FAILED })).toBe(true);
+    expect(isSessionCreationFailed({ status: SESSION_STATUS.ACTIVE })).toBe(false);
+    expect(isSessionCreationFailed(undefined)).toBe(false);
   });
 });

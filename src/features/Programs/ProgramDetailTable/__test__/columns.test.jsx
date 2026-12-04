@@ -92,6 +92,7 @@ describe('ProgramDetailTable Columns Configuration', () => {
 
   const mockDeleteSession = jest.fn();
   const mockUpdateSession = jest.fn();
+  const mockRetrySession = jest.fn();
   const mockOnShowToast = jest.fn();
   const getActionsCell = () => getColumns(mockOnShowToast).find((col) => col.accessor === 'actions').Cell;
 
@@ -104,6 +105,10 @@ describe('ProgramDetailTable Columns Configuration', () => {
     ]);
     jest.spyOn(sessionsApiModule, 'useUpdateSessionMutation').mockReturnValue([
       mockUpdateSession,
+      { isLoading: false },
+    ]);
+    jest.spyOn(sessionsApiModule, 'useRetrySessionMutation').mockReturnValue([
+      mockRetrySession,
       { isLoading: false },
     ]);
   });
@@ -122,6 +127,50 @@ describe('ProgramDetailTable Columns Configuration', () => {
     expect(linkElement).toBeInTheDocument();
     expect(linkElement).toHaveTextContent('Spring 2026 Cohort');
     expect(linkElement).toHaveAttribute('href', '/sessions/session-2026-spring?programId=program-123');
+  });
+
+  test('renders a "Creation failed" badge next to the name of a creation_failed session', () => {
+    const CellComponent = columns.find((col) => col.accessor === 'name').Cell;
+    const row = { ...mockRowData, original: { ...mockRowData.original, status: 'creation_failed' } };
+
+    renderWithProviders(<CellComponent row={row} />);
+
+    expect(screen.getByTestId('link-with-query')).toHaveTextContent('Spring 2026 Cohort');
+    expect(screen.getByText('Creation failed')).toBeInTheDocument();
+  });
+
+  test('does not render the "Creation failed" badge for an active session', () => {
+    const CellComponent = columns.find((col) => col.accessor === 'name').Cell;
+    const row = { ...mockRowData, original: { ...mockRowData.original, status: 'active' } };
+
+    renderWithProviders(<CellComponent row={row} />);
+
+    expect(screen.queryByText('Creation failed')).not.toBeInTheDocument();
+  });
+
+  test('does not render "Retry creation" for an active session', () => {
+    const ActionsCell = getActionsCell();
+    const row = { ...mockRowData, original: { ...mockRowData.original, status: 'active' } };
+
+    renderWithProviders(<ActionsCell row={row} />);
+    fireEvent.click(screen.getByTestId('dropdown-action'));
+
+    expect(screen.queryByText('Retry creation')).not.toBeInTheDocument();
+  });
+
+  test('retries a creation_failed session from the actions menu', async () => {
+    mockRetrySession.mockReturnValue({ unwrap: jest.fn().mockResolvedValue({ status: 'active' }) });
+    const ActionsCell = getActionsCell();
+    const row = { ...mockRowData, original: { ...mockRowData.original, status: 'creation_failed' } };
+
+    renderWithProviders(<ActionsCell row={row} />);
+    fireEvent.click(screen.getByTestId('dropdown-action'));
+    fireEvent.click(screen.getByText('Retry creation'));
+
+    await waitFor(() => {
+      expect(mockRetrySession).toHaveBeenCalledWith('session-2026-spring');
+      expect(mockOnShowToast).toHaveBeenCalledWith('Session created successfully.');
+    });
   });
 
   test('renders Instructors list when instructors exist', () => {

@@ -65,6 +65,7 @@ jest.mock('react-paragon-topaz', () => ({
 describe('Sessions Table columns', () => {
   const mockDeleteSession = jest.fn();
   const mockUpdateSession = jest.fn();
+  const mockRetrySession = jest.fn();
   const mockOnShowToast = jest.fn();
 
   const mockRowData = {
@@ -123,6 +124,10 @@ describe('Sessions Table columns', () => {
     ]);
     jest.spyOn(sessionsApiModule, 'useUpdateSessionMutation').mockReturnValue([
       mockUpdateSession,
+      { isLoading: false },
+    ]);
+    jest.spyOn(sessionsApiModule, 'useRetrySessionMutation').mockReturnValue([
+      mockRetrySession,
       { isLoading: false },
     ]);
   });
@@ -245,6 +250,26 @@ describe('Sessions Table columns', () => {
       expect(screen.queryByTestId('mock-edit-session-modal')).not.toBeInTheDocument();
     });
 
+    test('does not render "Retry creation" for an active session', () => {
+      renderCell('actions', createCellProps({ status: 'active' }));
+      fireEvent.click(screen.getByTestId('dropdown-action'));
+
+      expect(screen.queryByText('Retry creation')).not.toBeInTheDocument();
+    });
+
+    test('retries a creation_failed session and triggers toast callback', async () => {
+      mockRetrySession.mockReturnValue({ unwrap: jest.fn().mockResolvedValue({ status: 'active' }) });
+
+      renderCell('actions', createCellProps({ status: 'creation_failed' }));
+      fireEvent.click(screen.getByTestId('dropdown-action'));
+      fireEvent.click(screen.getByText('Retry creation'));
+
+      await waitFor(() => {
+        expect(mockRetrySession).toHaveBeenCalledWith('session-123');
+        expect(mockOnShowToast).toHaveBeenCalledWith('Session created successfully.');
+      });
+    });
+
     test('opens and closes the DeleteModal', () => {
       renderCell('actions', createCellProps());
 
@@ -320,6 +345,17 @@ describe('Sessions Table columns', () => {
         'href',
         `/sessions/${encodeURIComponent(mockRowData.id)}`,
       );
+    });
+
+    test('renders a "Creation failed" badge next to the name of a creation_failed session', () => {
+      renderCell('name', createCellProps({ status: 'creation_failed' }));
+      expect(screen.getByText('Spring 2026 Cohort')).toBeInTheDocument();
+      expect(screen.getByText('Creation failed')).toBeInTheDocument();
+    });
+
+    test('does not render the "Creation failed" badge next to the name of an active session', () => {
+      renderCell('name', createCellProps({ status: 'active' }));
+      expect(screen.queryByText('Creation failed')).not.toBeInTheDocument();
     });
 
     test('renders fallback "-" for empty Program Name', () => {

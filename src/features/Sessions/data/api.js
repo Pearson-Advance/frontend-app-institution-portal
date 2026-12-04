@@ -89,6 +89,20 @@ function handleDeleteSession(sessionId) {
 }
 
 /**
+ * Retries the creation of a session (offering run) whose status is `creation_failed`.
+ * The backend only creates the classes (CCX) that are still pending.
+ * Responds 400 if the session is already active or its institution/license is no
+ * longer valid, and 404 if the user does not administer the session's institution.
+ */
+function retrySessionCreation(sessionId) {
+  const apiV2BaseUrl = getConfig().COURSE_OPERATIONS_API_V2_BASE_URL;
+
+  return getAuthenticatedHttpClient().post(
+    `${apiV2BaseUrl}/offering-runs/${encodeURIComponent(sessionId)}/retry/`,
+  );
+}
+
+/**
  * Enrolls learner(s) into a session (cascades across constituent classes).
  */
 function enrollStudentToSession(offeringRunId, data) {
@@ -105,6 +119,7 @@ export {
   handleNewSession,
   handleUpdateSession,
   handleDeleteSession,
+  retrySessionCreation,
   enrollStudentToSession,
   getSessionDetail,
   getAllSessions,

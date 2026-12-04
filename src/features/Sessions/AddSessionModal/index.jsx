@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import {
+  Alert,
   ModalDialog,
   ModalCloseButton,
   Form,
@@ -9,6 +10,8 @@ import {
   Toast,
 } from '@openedx/paragon';
 import { Button, Select } from 'react-paragon-topaz';
+
+import { SESSION_CREATION_FAILED_MESSAGE } from 'features/Sessions/data/utils';
 
 const EMPTY_OPTIONS = [];
 
@@ -31,12 +34,21 @@ const AddSessionModal = ({
   licenseOptions = EMPTY_OPTIONS,
   isLoadingLicenses,
   isErrorLicenses,
+  isRetryable,
+  onRetry,
+  isRetrying,
+  retryMessage,
 }) => {
   const [formData, setFormData] = useState(initialFormData);
   const [validated, setValidated] = useState(false);
   const prevIsOpenRef = useRef(false);
 
   const modalTitle = isEditing ? 'Edit session' : 'Add session';
+
+  // The session already exists and only its pending classes can be retried,
+  // so the form is locked while it is in retry mode.
+  const isRetryMode = !isEditing && isRetryable;
+  const isBusy = isLoading || isRetrying;
 
   const getSubmitButtonText = () => {
     if (isLoading) { return 'Saving...'; }
@@ -101,6 +113,12 @@ const AddSessionModal = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (isRetryMode) {
+      await onRetry();
+      return;
+    }
+
     const form = e.currentTarget;
 
     if (form.checkValidity() === false || (!isEditing && !formData.selectedLicense)) {
@@ -130,6 +148,11 @@ const AddSessionModal = ({
 
         <Form noValidate validated={validated} onSubmit={handleSubmit}>
           <ModalDialog.Body className="body-container h-100">
+            {isRetryMode && (
+              <Alert variant="warning" data-testid="session-retry-alert">
+                {retryMessage || SESSION_CREATION_FAILED_MESSAGE}
+              </Alert>
+            )}
             <Form.Group className="mb-3">
               <Form.Control
                 type="text"
@@ -138,6 +161,7 @@ const AddSessionModal = ({
                 data-testid="session_name_input"
                 value={formData.sessionName}
                 onChange={handleInputChange}
+                disabled={isRetryMode}
                 required
               />
             </Form.Group>
@@ -152,7 +176,7 @@ const AddSessionModal = ({
                   onChange={handleLicenseChange}
                   value={formData.selectedLicense}
                   isLoading={isLoadingLicenses}
-                  isDisabled={isLoadingLicenses || isErrorLicenses}
+                  isDisabled={isLoadingLicenses || isErrorLicenses || isRetryMode}
                 />
                 {isErrorLicenses && (
                   <div className="invalid-feedback d-block" role="alert">
@@ -177,6 +201,7 @@ const AddSessionModal = ({
                     data-testid="start_date_input"
                     value={formData.startDate}
                     onChange={handleInputChange}
+                    disabled={isRetryMode}
                   />
                 </Form.Group>
               </Col>
@@ -186,17 +211,23 @@ const AddSessionModal = ({
               <ModalCloseButton
                 className="btntpz btn-text btn-tertiary mr-2"
                 onClick={handleClose}
-                disabled={isLoading}
+                disabled={isBusy}
               >
                 Cancel
               </ModalCloseButton>
 
-              <Button
-                type="submit"
-                disabled={isLoading || (!isEditing && !formData.selectedLicense)}
-              >
-                {getSubmitButtonText()}
-              </Button>
+              {isRetryMode ? (
+                <Button type="submit" disabled={isRetrying}>
+                  {isRetrying ? 'Retrying...' : 'Retry'}
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  disabled={isLoading || (!isEditing && !formData.selectedLicense)}
+                >
+                  {getSubmitButtonText()}
+                </Button>
+              )}
             </div>
           </ModalDialog.Body>
         </Form>
@@ -235,6 +266,10 @@ AddSessionModal.propTypes = {
   })),
   isLoadingLicenses: PropTypes.bool,
   isErrorLicenses: PropTypes.bool,
+  isRetryable: PropTypes.bool,
+  onRetry: PropTypes.func,
+  isRetrying: PropTypes.bool,
+  retryMessage: PropTypes.string,
 };
 
 AddSessionModal.defaultProps = {
@@ -247,6 +282,10 @@ AddSessionModal.defaultProps = {
   licenseOptions: EMPTY_OPTIONS,
   isLoadingLicenses: false,
   isErrorLicenses: false,
+  isRetryable: false,
+  onRetry: () => {},
+  isRetrying: false,
+  retryMessage: '',
 };
 
 export default AddSessionModal;

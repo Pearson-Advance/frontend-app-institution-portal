@@ -7,6 +7,7 @@ import {
   enrollStudentToSession,
   handleUpdateSession,
   handleDeleteSession,
+  retrySessionCreation,
 } from 'features/Sessions/data/api';
 
 jest.mock('features/Sessions/data/api', () => ({
@@ -15,6 +16,7 @@ jest.mock('features/Sessions/data/api', () => ({
   enrollStudentToSession: jest.fn(),
   handleUpdateSession: jest.fn(),
   handleDeleteSession: jest.fn(),
+  retrySessionCreation: jest.fn(),
 }));
 
 const setupStore = () => {
@@ -182,6 +184,7 @@ describe('sessionsApi program data invalidation', () => {
     ['addSession', handleNewSession, { name: 'New' }],
     ['updateSession', handleUpdateSession, { sessionId: 'run-1', data: { name: 'Renamed' } }],
     ['deleteSession', handleDeleteSession, 'run-1'],
+    ['retrySession', retrySessionCreation, 'run-1'],
   ])('%s invalidates ProgramDetail and Programs on success', async (endpoint, apiFn, args) => {
     apiFn.mockResolvedValue({ data: {} });
     const { store, programInvalidations } = setupStore();
@@ -195,6 +198,7 @@ describe('sessionsApi program data invalidation', () => {
     ['addSession', handleNewSession, { name: 'New' }],
     ['updateSession', handleUpdateSession, { sessionId: 'run-1', data: { name: 'Renamed' } }],
     ['deleteSession', handleDeleteSession, 'run-1'],
+    ['retrySession', retrySessionCreation, 'run-1'],
   ])('%s does not invalidate program data on failure', async (endpoint, apiFn, args) => {
     apiFn.mockRejectedValue({ message: 'Request failed', response: { status: 400, data: {} } });
     const { store, programInvalidations } = setupStore();
@@ -202,5 +206,39 @@ describe('sessionsApi program data invalidation', () => {
     await store.dispatch(sessionsApi.endpoints[endpoint].initiate(args));
 
     expect(programInvalidations()).toHaveLength(0);
+  });
+});
+
+describe('sessionsApi retrySession', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('retries the session and returns the camelCased run', async () => {
+    retrySessionCreation.mockResolvedValue({
+      data: { id: 7, status: 'active', offering_name: 'Program' },
+    });
+    const { store } = setupStore();
+
+    const result = await store.dispatch(sessionsApi.endpoints.retrySession.initiate(7));
+
+    expect(retrySessionCreation).toHaveBeenCalledWith(7);
+    expect(result.data).toEqual({ id: 7, status: 'active', offeringName: 'Program' });
+  });
+
+  test('returns status and backend errors on failure', async () => {
+    retrySessionCreation.mockRejectedValue({
+      message: 'Request failed',
+      response: { status: 400, data: { detail: 'The Run is already active.' } },
+    });
+    const { store } = setupStore();
+
+    const result = await store.dispatch(sessionsApi.endpoints.retrySession.initiate(7));
+
+    expect(result.error).toEqual({
+      status: 400,
+      data: { detail: 'The Run is already active.' },
+      message: 'Request failed',
+    });
   });
 });

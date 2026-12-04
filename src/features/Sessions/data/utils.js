@@ -1,3 +1,19 @@
+/**
+ * Statuses of a session (offering run) returned by the backend.
+ * `creation_failed` means at least one of its classes (CCX) could not be created;
+ * the session can then be retried through `POST offering-runs/{id}/retry/`.
+ */
+export const SESSION_STATUS = {
+  ACTIVE: 'active',
+  CREATION_FAILED: 'creation_failed',
+};
+
+export const isSessionCreationFailed = (session) => (
+  session?.status === SESSION_STATUS.CREATION_FAILED
+);
+
+export const SESSION_CREATION_FAILED_MESSAGE = 'Session created with issues. Some course classes failed to initialize. Please retry.';
+
 export const ENROLLMENT_STATUS = {
   COMPLETED: 'completed',
   FAILED: 'failed',

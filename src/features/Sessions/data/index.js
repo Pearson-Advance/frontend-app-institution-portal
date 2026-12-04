@@ -4,5 +4,6 @@ export {
   useAddSessionMutation,
   useUpdateSessionMutation,
   useDeleteSessionMutation,
+  useRetrySessionMutation,
   useEnrollStudentInSessionMutation,
 } from 'features/Sessions/data/sessionsApi';

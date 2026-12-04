@@ -8,7 +8,7 @@ import { useSelector } from 'react-redux';
 
 import { useGetSessionDetailQuery } from 'features/Sessions/data/sessionsApi';
 import { useInstitutionIdQueryParam } from 'hooks';
-import { useEditSession } from 'features/Sessions/hooks';
+import { useEditSession, useRetrySession } from 'features/Sessions/hooks';
 
 import SessionDetailPage from 'features/Sessions/SessionDetailPage';
 
@@ -51,6 +51,7 @@ jest.mock('features/Sessions/hooks', () => ({
     },
     isLoading: false,
   })),
+  useRetrySession: jest.fn(() => ({ handleRetry: jest.fn(), isLoading: false })),
 }));
 
 jest.mock('features/Sessions/AddSessionModal', () => function MockAddSessionModal({
@@ -229,6 +230,42 @@ describe('SessionDetailPage Component', () => {
 
     expect(screen.getByTestId('session-detail-toast')).toHaveTextContent('Session updated successfully.');
     expect(screen.queryByTestId('edit-session-modal')).not.toBeInTheDocument();
+  });
+
+  test('does not show the retry alert for an active session', () => {
+    render(<SessionDetailPage />);
+
+    expect(screen.queryByTestId('session-creation-failed-alert')).not.toBeInTheDocument();
+  });
+
+  test('shows the retry alert for a creation_failed session and retries on click', () => {
+    const mockHandleRetry = jest.fn();
+    useRetrySession.mockReturnValue({ handleRetry: mockHandleRetry, isLoading: false });
+    useGetSessionDetailQuery.mockReturnValue({
+      data: { ...mockSessionData, status: 'creation_failed' },
+      isLoading: false,
+    });
+
+    render(<SessionDetailPage />);
+
+    expect(useRetrySession).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'session-2026' }));
+    expect(screen.getByTestId('session-creation-failed-alert')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /retry creation/i }));
+
+    expect(mockHandleRetry).toHaveBeenCalled();
+  });
+
+  test('disables the retry button while retrying', () => {
+    useRetrySession.mockReturnValue({ handleRetry: jest.fn(), isLoading: true });
+    useGetSessionDetailQuery.mockReturnValue({
+      data: { ...mockSessionData, status: 'creation_failed' },
+      isLoading: false,
+    });
+
+    render(<SessionDetailPage />);
+
+    expect(screen.getByRole('button', { name: /retrying/i })).toBeDisabled();
   });
 
   test('redirects to /programs when selected institution changes', () => {
