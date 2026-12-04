@@ -3,7 +3,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { getConfig } from '@edx/frontend-platform';
 
-import { columns } from 'features/Programs/ProgramCoursesTable/columns';
+import { getColumns } from 'features/Programs/ProgramCoursesTable/columns';
 
 jest.mock('@edx/frontend-platform', () => ({
   getConfig: jest.fn(),
@@ -36,7 +36,8 @@ describe('ProgramCoursesTable columns definition', () => {
     });
   });
 
-  const getColumn = (accessor) => columns.find((col) => col.accessor === accessor);
+  const getColumn = (accessor, showMetrics = true) => getColumns({ showMetrics })
+    .find((col) => col.accessor === accessor);
 
   describe('Actions column', () => {
     const actionsCol = getColumn('actions');
@@ -70,7 +71,7 @@ describe('ProgramCoursesTable columns definition', () => {
 
       const row = {
         original: {
-          id: 'course-fallback-id',
+          courseId: 'course-fallback-id',
         },
       };
 
@@ -86,8 +87,32 @@ describe('ProgramCoursesTable columns definition', () => {
     });
   });
 
+  describe('Column set', () => {
+    test('only shows the sequence, course name and actions columns by default', () => {
+      expect(getColumns().map((col) => col.accessor)).toEqual(['actions', 'sequence', 'courseName']);
+    });
+
+    test('adds the metric columns when showMetrics is enabled', () => {
+      expect(getColumns({ showMetrics: true }).map((col) => col.accessor)).toEqual([
+        'actions', 'sequence', 'courseName', 'sessionsCount', 'classesWithoutInstructor', 'studentsEnrolled',
+      ]);
+    });
+  });
+
+  describe('Sequence column', () => {
+    test('renders the course sequence, or "-" when missing', () => {
+      const sequenceCol = getColumn('sequence', false);
+
+      render(sequenceCol.Cell({ row: { original: { sequence: 2 } } }));
+      expect(screen.getByText('2')).toBeInTheDocument();
+
+      render(sequenceCol.Cell({ row: { original: {} } }));
+      expect(screen.getByText('-')).toBeInTheDocument();
+    });
+  });
+
   describe('Course Name column', () => {
-    const courseNameCol = getColumn('courseName');
+    const courseNameCol = getColumn('courseName', false);
 
     test('renders a link to course details with courseName', () => {
       const row = {
@@ -100,127 +125,51 @@ describe('ProgramCoursesTable columns definition', () => {
       render(courseNameCol.Cell({ row }));
 
       const link = screen.getByTestId('course-name-link');
-      expect(link).toBeInTheDocument();
       expect(link).toHaveTextContent('Intro to Machine Learning');
-      expect(link).toHaveAttribute(
-        'href',
-        `/courses/${encodeURIComponent('course-v1:Org+CS101+2026')}`,
-      );
+      expect(link).toHaveAttribute('href', `/courses/${encodeURIComponent('course-v1:Org+CS101+2026')}`);
     });
 
-    test('falls back to courseTitle or id when courseName/courseId are alternative keys', () => {
-      const row = {
-        original: {
-          id: 'course-alt-id',
-          courseTitle: 'Alternative Title',
-        },
-      };
+    test('falls back to the course id when the course name is empty', () => {
+      render(courseNameCol.Cell({ row: { original: { courseId: 'course-v1:Org+CS102+2026', courseName: '' } } }));
 
-      render(courseNameCol.Cell({ row }));
-
-      const link = screen.getByTestId('course-name-link');
-      expect(link).toHaveTextContent('Alternative Title');
-      expect(link).toHaveAttribute('href', '/courses/course-alt-id');
-    });
-
-    test('renders "-" if no title or name is provided', () => {
-      const row = { original: { id: 'c-1' } };
-
-      render(courseNameCol.Cell({ row }));
-
-      const link = screen.getByTestId('course-name-link');
-      expect(link).toHaveTextContent('-');
+      expect(screen.getByTestId('course-name-link')).toHaveTextContent('course-v1:Org+CS102+2026');
     });
   });
 
-  describe('Sessions column', () => {
-    const sessionsCol = getColumn('numberOfSessions');
-
-    test('renders the numberOfSessions value', () => {
-      const row = { original: { numberOfSessions: 5 } };
-      render(sessionsCol.Cell({ row }));
-
+  describe('Metric columns', () => {
+    test('render the backend metrics', () => {
+      render(getColumn('sessionsCount').Cell({ row: { original: { sessionsCount: 5 } } }));
       expect(screen.getByText('5')).toBeInTheDocument();
-    });
 
-    test('renders 0 when numberOfSessions is undefined', () => {
-      const row = { original: {} };
-      render(sessionsCol.Cell({ row }));
-
-      expect(screen.getByText('0')).toBeInTheDocument();
-    });
-  });
-
-  describe('Instructor column', () => {
-    const instructorCol = getColumn('instructors');
-
-    test('renders a danger badge with missing count when missingClassesForInstructor > 0', () => {
-      const row = {
-        values: {
-          missingClassesForInstructor: 3,
-        },
-      };
-
-      render(instructorCol.Cell({ row }));
-
-      const badge = screen.getByTestId('badge');
-      expect(badge).toBeInTheDocument();
-      expect(badge).toHaveTextContent('Missing (3)');
-      expect(badge).toHaveAttribute('data-variant', 'danger');
-      expect(badge).toHaveAttribute('data-light', 'true');
-    });
-
-    test('renders a success badge with "Ready" when missingClassesForInstructor is 0', () => {
-      const row = {
-        values: {
-          missingClassesForInstructor: 0,
-        },
-      };
-
-      render(instructorCol.Cell({ row }));
-
-      const badge = screen.getByTestId('badge');
-      expect(badge).toBeInTheDocument();
-      expect(badge).toHaveTextContent('Ready');
-      expect(badge).toHaveAttribute('data-variant', 'success');
-      expect(badge).toHaveAttribute('data-light', 'true');
-    });
-
-    test('renders a success badge with "Ready" when missingClassesForInstructor is undefined or null', () => {
-      const row = {
-        values: {},
-      };
-
-      render(instructorCol.Cell({ row }));
-
-      const badge = screen.getByTestId('badge');
-      expect(badge).toHaveTextContent('Ready');
-      expect(badge).toHaveAttribute('data-variant', 'success');
-    });
-  });
-
-  describe('Students Enrolled column', () => {
-    const studentsCol = getColumn('numberOfStudents');
-
-    test('renders numberOfStudents when present', () => {
-      const row = { original: { numberOfStudents: 34 } };
-      render(studentsCol.Cell({ row }));
-
+      render(getColumn('studentsEnrolled').Cell({ row: { original: { studentsEnrolled: 34 } } }));
       expect(screen.getByText('34')).toBeInTheDocument();
     });
 
-    test('falls back to enrolledStudents if numberOfStudents is not provided', () => {
-      const row = { original: { enrolledStudents: 12 } };
-      render(studentsCol.Cell({ row }));
+    test('render "-" instead of placeholder values when the metrics are missing', () => {
+      const row = { original: {} };
 
-      expect(screen.getByText('12')).toBeInTheDocument();
+      render(getColumn('sessionsCount').Cell({ row }));
+      render(getColumn('classesWithoutInstructor').Cell({ row }));
+      render(getColumn('studentsEnrolled').Cell({ row }));
+
+      expect(screen.getAllByText('-')).toHaveLength(3);
+      expect(screen.queryByTestId('badge')).not.toBeInTheDocument();
     });
 
-    test('renders 0 when neither field is present', () => {
-      const row = { original: {} };
-      render(studentsCol.Cell({ row }));
+    test('renders a danger badge when classes are missing an instructor', () => {
+      render(getColumn('classesWithoutInstructor').Cell({ row: { original: { classesWithoutInstructor: 3 } } }));
 
-      expect(screen.getByText('0')).toBeInTheDocument();
+      const badge = screen.getByTestId('badge');
+      expect(badge).toHaveTextContent('Missing (3)');
+      expect(badge).toHaveAttribute('data-variant', 'danger');
+    });
+
+    test('renders a "Ready" badge when every class has an instructor', () => {
+      render(getColumn('classesWithoutInstructor').Cell({ row: { original: { classesWithoutInstructor: 0 } } }));
+
+      const badge = screen.getByTestId('badge');
+      expect(badge).toHaveTextContent('Ready');
+      expect(badge).toHaveAttribute('data-variant', 'success');
     });
   });
 });

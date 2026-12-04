@@ -14,14 +14,14 @@ import LinkWithQuery from 'features/Main/LinkWithQuery';
 
 import 'assets/global.scss';
 
-const columns = [
+const baseColumns = [
   {
     Header: '',
     accessor: 'actions',
     cellClassName: 'dropdownColumn text-center',
     disableSortBy: true,
     Cell: ({ row }) => {
-      const courseId = row.original.courseId || row.original.id;
+      const { courseId } = row.original;
       const learningMfeUrl = getConfig().LEARNING_MICROFRONTEND_URL || '';
       const courseContentUrl = `${learningMfeUrl}/course/${encodeURIComponent(courseId)}/home`;
 
@@ -52,45 +52,57 @@ const columns = [
     },
   },
   {
+    Header: '#',
+    accessor: 'sequence',
+    Cell: ({ row }) => <span>{row.original.sequence ?? '-'}</span>,
+  },
+  {
     Header: 'Course Name',
     accessor: 'courseName',
     Cell: ({ row }) => {
-      const courseId = row.original.courseId || row.original.id;
-      const title = row.original.courseName || row.original.courseTitle || '-';
+      const { courseId, courseName } = row.original;
 
       return (
         <LinkWithQuery
           to={`/courses/${encodeURIComponent(courseId)}`}
           className="link"
+          title={courseId}
         >
-          {title}
+          {courseName || courseId || '-'}
         </LinkWithQuery>
       );
     },
   },
+];
+
+const metricColumns = [
   {
     Header: 'Sessions',
-    accessor: 'numberOfSessions',
-    Cell: ({ row }) => (
-      <span>{row.original.numberOfSessions ?? 0}</span>
-    ),
+    accessor: 'sessionsCount',
+    Cell: ({ row }) => <span>{row.original.sessionsCount ?? '-'}</span>,
   },
   {
     Header: 'Instructor',
-    accessor: 'instructors',
-    Cell: ({ row }) => (
-      row.values.missingClassesForInstructor > 0
-        ? <Badge variant="danger" light>Missing ({row.values.missingClassesForInstructor})</Badge>
-        : <Badge variant="success" light>Ready</Badge>
-    ),
+    accessor: 'classesWithoutInstructor',
+    Cell: ({ row }) => {
+      const missing = row.original.classesWithoutInstructor;
+
+      if (missing === undefined || missing === null) { return <span>-</span>; }
+
+      return missing > 0
+        ? <Badge variant="danger" light>Missing ({missing})</Badge>
+        : <Badge variant="success" light>Ready</Badge>;
+    },
   },
   {
     Header: 'Students Enrolled',
-    accessor: 'numberOfStudents',
-    Cell: ({ row }) => (
-      <span>{row.original.numberOfStudents ?? row.original.enrolledStudents ?? 0}</span>
-    ),
+    accessor: 'studentsEnrolled',
+    Cell: ({ row }) => <span>{row.original.studentsEnrolled ?? '-'}</span>,
   },
 ];
 
-export { columns };
+const getColumns = ({ showMetrics = false } = {}) => (
+  showMetrics ? [...baseColumns, ...metricColumns] : baseColumns
+);
+
+export { getColumns };

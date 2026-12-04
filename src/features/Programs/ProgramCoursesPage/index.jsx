@@ -1,17 +1,16 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Container, Pagination } from '@openedx/paragon';
+import { Alert, Container } from '@openedx/paragon';
+import { getConfig } from '@edx/frontend-platform';
 
 import LinkWithQuery from 'features/Main/LinkWithQuery';
 import ProgramCoursesTable from 'features/Programs/ProgramCoursesTable';
 
-import {
-  useGetProgramDetailQuery,
-  useGetCoursesByProgramQuery,
-} from 'features/Programs/data/programsApi';
-import { initialPage } from 'features/constants';
+import { useGetProgramDetailQuery } from 'features/Programs/data/programsApi';
 import { useInstitutionIdQueryParam } from 'hooks';
+
+const EMPTY_PROGRAM = { name: '-', courses: [] };
 
 const ProgramCoursesPage = () => {
   const navigate = useNavigate();
@@ -19,40 +18,24 @@ const ProgramCoursesPage = () => {
 
   const programIdDecoded = decodeURIComponent(programId);
   const addQueryParam = useInstitutionIdQueryParam();
+  // Per-course and seat metrics depend on a backend follow-up, so they stay hidden until it ships.
+  const showCourseMetrics = Boolean(getConfig().PSS_PROGRAM_COURSE_METRICS);
 
   const institutionRef = useRef(undefined);
-  const [currentPage, setCurrentPage] = useState(initialPage);
 
   const institution = useSelector((state) => state.main.selectedInstitution);
 
   const {
-    data: programInfo = {
-      programTitle: '-',
-      purchasedSeats: 0,
-      consumedSeats: 0,
-      enrolledStudents: 0,
-      remainingSeats: 0,
-    },
+    data: programInfo = EMPTY_PROGRAM,
+    isLoading,
+    isError,
+    error,
   } = useGetProgramDetailQuery(
     { programId: programIdDecoded, institutionId: institution?.id },
     { skip: !institution?.id || !programIdDecoded },
   );
 
-  const {
-    data: coursesResponse = { results: [], count: 0, numPages: 0 },
-    isLoading: isLoadingCourses,
-  } = useGetCoursesByProgramQuery(
-    {
-      institutionId: institution?.id,
-      programId: programIdDecoded,
-      page: currentPage,
-    },
-    { skip: !institution?.id || !programIdDecoded },
-  );
-
-  const handlePagination = (targetPage) => {
-    setCurrentPage(targetPage);
-  };
+  const courses = programInfo.courses || [];
 
   useEffect(() => {
     if (institution?.id !== undefined && institutionRef.current === undefined) {
@@ -64,6 +47,49 @@ const ProgramCoursesPage = () => {
     }
   }, [institution, navigate, addQueryParam]);
 
+  const renderStatsCards = () => {
+    const stats = showCourseMetrics
+      ? [
+        { title: 'Purchased', value: programInfo.purchasedSeats },
+        { title: 'Consumed', value: programInfo.consumedSeats },
+        { title: 'Enrolled', value: programInfo.studentsEnrolled },
+        { title: 'Remaining', value: programInfo.remainingSeats },
+      ]
+      : [
+        { title: 'Courses', value: programInfo.coursesCount ?? courses.length },
+        { title: 'Sessions', value: programInfo.runsCount },
+      ];
+
+    return (
+      <div className="card-container d-flex justify-content-around align-items-center">
+        {stats.map(({ title, value }, index) => (
+          <React.Fragment key={title}>
+            {index > 0 && <div className="separator mx-3" />}
+            <div className="d-flex flex-column align-items-center">
+              <p className="title mb-0">{title}</p>
+              <span className="value">{value ?? 0}</span>
+            </div>
+          </React.Fragment>
+        ))}
+      </div>
+    );
+  };
+
+  const renderError = () => {
+    const isNotFound = error?.status === 404;
+
+    return (
+      <Alert variant="danger" className="my-3" data-testid="program-courses-error">
+        <p className="mb-2">
+          {isNotFound
+            ? 'This program is not available for the selected institution.'
+            : 'The courses of this program could not be loaded. Please try again later.'}
+        </p>
+        <LinkWithQuery to="/programs" className="link">Back to programs</LinkWithQuery>
+      </Alert>
+    );
+  };
+
   return (
     <Container className="px-5 mt-3">
       <div className="d-flex justify-content-between mb-3 flex-column flex-sm-row">
@@ -71,47 +97,24 @@ const ProgramCoursesPage = () => {
           <LinkWithQuery to="/programs" className="mr-3 link">
             <i className="fa-solid fa-arrow-left" />
           </LinkWithQuery>
-          <h3 className="h2 mb-0 program-title">Program: {programInfo.programTitle}</h3>
+          <div>
+            <h3 className="h2 mb-0 program-title">Program: {programInfo.name || '-'}</h3>
+            {programInfo.description && (
+              <p className="text-muted small mb-0">{programInfo.description}</p>
+            )}
+          </div>
         </div>
 
-        <div className="card-container d-flex justify-content-around align-items-center">
-          <div className="d-flex flex-column align-items-center">
-            <p className="title mb-0">Purchased</p>
-            <span className="value">{programInfo.purchasedSeats ?? 0}</span>
-          </div>
-          <div className="separator mx-3" />
-          <div className="d-flex flex-column align-items-center">
-            <p className="title mb-0">Consumed</p>
-            <span className="value">{programInfo.consumedSeats ?? 0}</span>
-          </div>
-          <div className="separator mx-3" />
-          <div className="d-flex flex-column align-items-center">
-            <p className="title mb-0">Enrolled</p>
-            <span className="value">{programInfo.enrolledStudents ?? 0}</span>
-          </div>
-          <div className="separator mx-3" />
-          <div className="d-flex flex-column align-items-center">
-            <p className="title mb-0">Remaining</p>
-            <span className="value">{programInfo.remainingSeats ?? 0}</span>
-          </div>
-        </div>
+        {!isError && renderStatsCards()}
       </div>
 
       <div className="page-content-container px-2 mt-4">
-        <ProgramCoursesTable
-          isLoading={isLoadingCourses}
-          count={coursesResponse.count}
-          data={coursesResponse.results}
-        />
-        {coursesResponse.numPages > 1 && (
-          <Pagination
-            paginationLabel="paginationNavigation"
-            pageCount={coursesResponse.numPages}
-            currentPage={currentPage}
-            onPageSelect={handlePagination}
-            variant="reduced"
-            className="mx-auto pagination-table mt-3"
-            size="small"
+        {isError ? renderError() : (
+          <ProgramCoursesTable
+            isLoading={isLoading}
+            count={courses.length}
+            data={courses}
+            showMetrics={showCourseMetrics}
           />
         )}
       </div>
