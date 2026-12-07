@@ -11,7 +11,7 @@ import AddSessionModal from 'features/Sessions/AddSessionModal';
 import EnrollStudentModal from 'features/Sessions/EnrollStudentModal';
 import SessionDetailTable from 'features/Sessions/SessionDetailTable';
 
-import { useGetSessionDetailQuery } from 'features/Sessions/data/sessionsApi';
+import { useGetSessionDetailQuery, useGetSessionClassesQuery } from 'features/Sessions/data/sessionsApi';
 import { useEditSession, useRetrySession } from 'features/Sessions/hooks';
 import { isSessionCreationFailed } from 'features/Sessions/data/utils';
 import { useInstitutionIdQueryParam } from 'hooks';
@@ -55,10 +55,23 @@ const SessionDetailPage = () => {
       startDate: null,
       endDate: null,
     },
-    isLoading: isLoadingSession,
   } = useGetSessionDetailQuery(
     { sessionId: sessionIdDecoded, institutionId: institution?.id },
     { skip: !institution?.id || !sessionIdDecoded },
+  );
+
+  const {
+    data: sessionClasses = { results: [], count: 0 },
+    isFetching: isLoadingClasses,
+    isError: isErrorClasses,
+    refetch: refetchClasses,
+  } = useGetSessionClassesQuery(
+    { sessionId: sessionIdDecoded, institutionId: institution?.id },
+    {
+      skip: !institution?.id || !sessionIdDecoded,
+      // Instructors can be changed on another page, so reload when coming back.
+      refetchOnMountOrArgChange: true,
+    },
   );
 
   useEffect(() => {
@@ -165,12 +178,22 @@ const SessionDetailPage = () => {
       </div>
 
       <div className="page-content-container px-2">
-        <SessionDetailTable
-          isLoading={isLoadingSession}
-          count={sessionInfo.classes?.length || 0}
-          data={sessionInfo.classes || []}
-          sessionId={sessionIdDecoded}
-        />
+        {isErrorClasses ? (
+          <Alert variant="danger" className="my-3" data-testid="session-classes-error">
+            <p className="mb-2">The classes of this session could not be loaded.</p>
+            <Button variant="outline-primary" size="sm" onClick={refetchClasses}>
+              Try again
+            </Button>
+          </Alert>
+        ) : (
+          <SessionDetailTable
+            isLoading={isLoadingClasses}
+            count={sessionClasses.count}
+            data={sessionClasses.results}
+            sessionId={sessionIdDecoded}
+            onClassUpdated={refetchClasses}
+          />
+        )}
       </div>
     </Container>
   );

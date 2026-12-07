@@ -5,9 +5,12 @@ import Table from 'features/Main/Table';
 import { getColumns } from './columns';
 
 const SessionDetailTable = ({
-  data, count, isLoading, sessionId,
+  data, count, isLoading, sessionId, onClassUpdated,
 }) => {
-  const COLUMNS = useMemo(() => getColumns({ sessionId }), [sessionId]);
+  const COLUMNS = useMemo(
+    () => getColumns({ sessionId, onClassUpdated }),
+    [sessionId, onClassUpdated],
+  );
 
   return (
     <Table
@@ -26,6 +29,7 @@ SessionDetailTable.propTypes = {
   count: PropTypes.number,
   isLoading: PropTypes.bool,
   sessionId: PropTypes.string,
+  onClassUpdated: PropTypes.func,
 };
 
 SessionDetailTable.defaultProps = {
@@ -33,6 +37,7 @@ SessionDetailTable.defaultProps = {
   count: 0,
   isLoading: false,
   sessionId: '',
+  onClassUpdated: () => {},
 };
 
 export default SessionDetailTable;

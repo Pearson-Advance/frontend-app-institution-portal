@@ -9,6 +9,7 @@ import {
   enrollStudentToSession,
   getSessionsByOffering,
   getSessionDetail,
+  getSessionClasses,
   getAllSessions,
 } from 'features/Sessions/data/api';
 import { studentsApi } from 'features/Students/data/studentsApi';
@@ -31,7 +32,7 @@ const invalidateProgramData = async (dispatch, queryFulfilled) => {
 export const sessionsApi = createApi({
   reducerPath: 'sessionsApi',
   baseQuery: fakeBaseQuery(),
-  tagTypes: ['Sessions', 'SessionsOptions', 'SessionDetail'],
+  tagTypes: ['Sessions', 'SessionsOptions', 'SessionDetail', 'SessionClasses'],
   endpoints: (builder) => ({
     getSessionsList: builder.query({
       async queryFn({ institutionId, page = initialPage, params = {} }) {
@@ -104,6 +105,26 @@ export const sessionsApi = createApi({
       },
       providesTags: ['SessionDetail'],
     }),
+    getSessionClasses: builder.query({
+      async queryFn({ institutionId, sessionId, params = {} }) {
+        try {
+          const response = camelCaseObject(
+            await getSessionClasses(institutionId, sessionId, params),
+          );
+          const results = Array.isArray(response.data) ? response.data : response.data?.results || [];
+
+          return { data: { results, count: results.length } };
+        } catch (error) {
+          return {
+            error: {
+              status: error?.response?.status,
+              message: error?.message,
+            },
+          };
+        }
+      },
+      providesTags: ['SessionClasses'],
+    }),
     addSession: builder.mutation({
       async queryFn(body) {
         try {
@@ -142,7 +163,7 @@ export const sessionsApi = createApi({
       async onQueryStarted(_args, { dispatch, queryFulfilled }) {
         await invalidateProgramData(dispatch, queryFulfilled);
       },
-      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions'],
+      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions', 'SessionClasses'],
     }),
     deleteSession: builder.mutation({
       async queryFn(sessionId) {
@@ -190,7 +211,7 @@ export const sessionsApi = createApi({
         await invalidateProgramData(dispatch, queryFulfilled);
       },
       // Also invalidated on error: a 400 (e.g. already active) means the cached status is stale.
-      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions'],
+      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions', 'SessionClasses'],
     }),
     enrollStudentInSession: builder.mutation({
       async queryFn({ offeringRunId, data }) {
@@ -215,7 +236,7 @@ export const sessionsApi = createApi({
           // Mutation failed; nothing to invalidate.
         }
       },
-      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions'],
+      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions', 'SessionClasses'],
     }),
   }),
 });
@@ -229,4 +250,5 @@ export const {
   useRetrySessionMutation,
   useEnrollStudentInSessionMutation,
   useGetSessionDetailQuery,
+  useGetSessionClassesQuery,
 } = sessionsApi;
