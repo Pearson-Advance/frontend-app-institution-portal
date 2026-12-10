@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types, func-names */
 import React from 'react';
-import { screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
 import { renderWithProviders } from 'test-utils';
 
 import ProgramDetailPage from 'features/Programs/ProgramDetailPage';
@@ -9,6 +9,7 @@ import * as programsApiModule from 'features/Programs/data/programsApi';
 import * as sessionsApiModule from 'features/Sessions/data/sessionsApi';
 
 const mockNavigate = jest.fn();
+const mockRefetchProgram = jest.fn();
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
   useParams: () => ({ programId: 'program-v1%3A101' }),
@@ -73,7 +74,8 @@ describe('ProgramDetailPage Component', () => {
     jest.spyOn(programsApiModule, 'useGetProgramDetailQuery').mockReturnValue({
       data: mockProgramData,
       isLoading: false,
-      refetch: jest.fn(),
+      isError: false,
+      refetch: mockRefetchProgram,
     });
 
     jest.spyOn(programsApiModule, 'useGetInstitutionLicensesQuery').mockReturnValue({
@@ -96,13 +98,56 @@ describe('ProgramDetailPage Component', () => {
 
     expect(screen.getByText('Program: Master in Computer Science')).toBeInTheDocument();
     expect(screen.getByText('Students enrolled')).toBeInTheDocument();
-    // 20 + 25 + 0, summed across the program's sessions.
-    expect(screen.getByText('45')).toBeInTheDocument();
+    // The total comes from the program response, not the displayed sessions (20 + 25).
+    expect(screen.getByText('999')).toBeInTheDocument();
     expect(screen.getByText('Sessions')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: /add session/i })).toBeInTheDocument();
     expect(screen.getByText('View courses')).toBeInTheDocument();
+  });
+
+  test.each([0, null, undefined])('uses the zero fallback when the program count is %s', (studentsEnrolled) => {
+    jest.spyOn(programsApiModule, 'useGetProgramDetailQuery').mockReturnValue({
+      data: { ...mockProgramData, studentsEnrolled },
+      isLoading: false,
+      isError: false,
+      refetch: mockRefetchProgram,
+    });
+
+    renderWithProviders(<ProgramDetailPage />, { preloadedState });
+
+    expect(screen.getByText('Students enrolled')).toBeInTheDocument();
+    expect(within(screen.getByText('Students enrolled').parentElement).getByText('0')).toBeInTheDocument();
+  });
+
+  test('uses the zero fallback while program details load', () => {
+    jest.spyOn(programsApiModule, 'useGetProgramDetailQuery').mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isError: false,
+      refetch: mockRefetchProgram,
+    });
+
+    renderWithProviders(<ProgramDetailPage />, { preloadedState });
+
+    expect(screen.getByText('Students enrolled')).toBeInTheDocument();
+    expect(within(screen.getByText('Students enrolled').parentElement).getByText('0')).toBeInTheDocument();
+  });
+
+  test('shows a program detail error with a retry action', () => {
+    jest.spyOn(programsApiModule, 'useGetProgramDetailQuery').mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch: mockRefetchProgram,
+    });
+
+    renderWithProviders(<ProgramDetailPage />, { preloadedState });
+
+    expect(screen.getByText('The details of this program could not be loaded.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }));
+    expect(mockRefetchProgram).toHaveBeenCalledTimes(1);
   });
 
   test('renders table and pagination when numPages is greater than 1', () => {

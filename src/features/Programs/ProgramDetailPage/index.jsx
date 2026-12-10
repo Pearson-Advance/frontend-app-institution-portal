@@ -1,9 +1,10 @@
 import React, {
-  useState, useEffect, useRef, useMemo, useCallback,
+  useState, useEffect, useRef, useCallback,
 } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import {
+  Alert,
   Container,
   Pagination,
   useToggle,
@@ -43,6 +44,8 @@ const ProgramDetailPage = () => {
       studentsEnrolled: 0,
       runsCount: 0,
     },
+    isError: isErrorProgram,
+    refetch: refetchProgram,
   } = useGetProgramDetailQuery(
     { programId: programIdDecoded, institutionId: institution?.id },
     { skip: !institution?.id || !programIdDecoded },
@@ -58,14 +61,6 @@ const ProgramDetailPage = () => {
       page: currentPage,
     },
     { skip: !institution?.id || !programIdDecoded },
-  );
-
-  const totalStudentsEnrolled = useMemo(
-    () => (sessionsResponse.results || []).reduce(
-      (total, session) => total + (Number(session.studentsEnrolled) || 0),
-      0,
-    ),
-    [sessionsResponse.results],
   );
 
   const {
@@ -128,7 +123,7 @@ const ProgramDetailPage = () => {
         <div className="card-container d-flex justify-content-around align-items-center">
           <div className="d-flex flex-column align-items-center">
             <p className="title">Students enrolled</p>
-            <span className="value">{totalStudentsEnrolled}</span>
+            <span className="value">{programInfo.studentsEnrolled ?? 0}</span>
           </div>
           <div className="separator mx-4" />
           <div className="d-flex flex-column align-items-center">
@@ -137,6 +132,15 @@ const ProgramDetailPage = () => {
           </div>
         </div>
       </div>
+
+      {isErrorProgram && (
+        <Alert variant="danger" className="my-3" data-testid="program-detail-error">
+          <p className="mb-2">The details of this program could not be loaded.</p>
+          <Button variant="outline-primary" size="sm" onClick={refetchProgram}>
+            Try again
+          </Button>
+        </Alert>
+      )}
 
       <div className="d-flex justify-content-end align-items-center my-3">
         <Button

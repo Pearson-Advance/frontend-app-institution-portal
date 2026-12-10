@@ -72,11 +72,11 @@ describe('sessionsApi enrollStudentInSession', () => {
     jest.clearAllMocks();
   });
 
-  test('invalidates StudentsClass after a successful enrollment', async () => {
+  test('invalidates student and program data after a successful enrollment', async () => {
     enrollStudentToSession.mockResolvedValue({
       data: { results: [{ identifier: 'a@example.com', status: 'completed' }] },
     });
-    const { store, studentsClassInvalidations } = setupStore();
+    const { store, studentsClassInvalidations, programInvalidations } = setupStore();
 
     const result = await store.dispatch(
       sessionsApi.endpoints.enrollStudentInSession.initiate({
@@ -88,6 +88,7 @@ describe('sessionsApi enrollStudentInSession', () => {
     expect(result.data.results).toHaveLength(1);
     expect(enrollStudentToSession).toHaveBeenCalledWith('run-1', { identifiers: 'a@example.com' });
     expect(studentsClassInvalidations()).toHaveLength(1);
+    expect(programInvalidations()).toHaveLength(1);
   });
 
   test('does not invalidate StudentsClass when the enrollment fails', async () => {
@@ -95,7 +96,7 @@ describe('sessionsApi enrollStudentInSession', () => {
       message: 'Request failed',
       response: { status: 400, data: { detail: 'Nope' } },
     });
-    const { store, studentsClassInvalidations } = setupStore();
+    const { store, studentsClassInvalidations, programInvalidations } = setupStore();
 
     const result = await store.dispatch(
       sessionsApi.endpoints.enrollStudentInSession.initiate({
@@ -110,6 +111,7 @@ describe('sessionsApi enrollStudentInSession', () => {
       message: 'Request failed',
     });
     expect(studentsClassInvalidations()).toHaveLength(0);
+    expect(programInvalidations()).toHaveLength(0);
   });
 });
 
