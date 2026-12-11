@@ -41,7 +41,6 @@ const ProgramDetailPage = () => {
   const {
     data: programInfo = {
       name: '-',
-      studentsEnrolled: 0,
       runsCount: 0,
     },
     isError: isErrorProgram,
@@ -123,7 +122,9 @@ const ProgramDetailPage = () => {
         <div className="card-container d-flex justify-content-around align-items-center">
           <div className="d-flex flex-column align-items-center">
             <p className="title">Students enrolled</p>
-            <span className="value">{programInfo.studentsEnrolled ?? 0}</span>
+            <span className="value">
+              {!isErrorProgram && Number.isFinite(programInfo.studentsEnrolled) ? programInfo.studentsEnrolled : '-'}
+            </span>
           </div>
           <div className="separator mx-4" />
           <div className="d-flex flex-column align-items-center">

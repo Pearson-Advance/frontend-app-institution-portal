@@ -107,7 +107,20 @@ describe('ProgramDetailPage Component', () => {
     expect(screen.getByText('View courses')).toBeInTheDocument();
   });
 
-  test.each([0, null, undefined])('uses the zero fallback when the program count is %s', (studentsEnrolled) => {
+  test('shows a real zero count from the backend', () => {
+    jest.spyOn(programsApiModule, 'useGetProgramDetailQuery').mockReturnValue({
+      data: { ...mockProgramData, studentsEnrolled: 0 },
+      isLoading: false,
+      isError: false,
+      refetch: mockRefetchProgram,
+    });
+
+    renderWithProviders(<ProgramDetailPage />, { preloadedState });
+
+    expect(within(screen.getByText('Students enrolled').parentElement).getByText('0')).toBeInTheDocument();
+  });
+
+  test.each([null, undefined])('shows a dash when the program count is %s', (studentsEnrolled) => {
     jest.spyOn(programsApiModule, 'useGetProgramDetailQuery').mockReturnValue({
       data: { ...mockProgramData, studentsEnrolled },
       isLoading: false,
@@ -117,11 +130,10 @@ describe('ProgramDetailPage Component', () => {
 
     renderWithProviders(<ProgramDetailPage />, { preloadedState });
 
-    expect(screen.getByText('Students enrolled')).toBeInTheDocument();
-    expect(within(screen.getByText('Students enrolled').parentElement).getByText('0')).toBeInTheDocument();
+    expect(within(screen.getByText('Students enrolled').parentElement).getByText('-')).toBeInTheDocument();
   });
 
-  test('uses the zero fallback while program details load', () => {
+  test('shows a dash while program details load', () => {
     jest.spyOn(programsApiModule, 'useGetProgramDetailQuery').mockReturnValue({
       data: undefined,
       isLoading: true,
@@ -131,13 +143,12 @@ describe('ProgramDetailPage Component', () => {
 
     renderWithProviders(<ProgramDetailPage />, { preloadedState });
 
-    expect(screen.getByText('Students enrolled')).toBeInTheDocument();
-    expect(within(screen.getByText('Students enrolled').parentElement).getByText('0')).toBeInTheDocument();
+    expect(within(screen.getByText('Students enrolled').parentElement).getByText('-')).toBeInTheDocument();
   });
 
   test('shows a program detail error with a retry action', () => {
     jest.spyOn(programsApiModule, 'useGetProgramDetailQuery').mockReturnValue({
-      data: undefined,
+      data: mockProgramData,
       isLoading: false,
       isError: true,
       refetch: mockRefetchProgram,
@@ -146,6 +157,8 @@ describe('ProgramDetailPage Component', () => {
     renderWithProviders(<ProgramDetailPage />, { preloadedState });
 
     expect(screen.getByText('The details of this program could not be loaded.')).toBeInTheDocument();
+    // A stale count from an earlier response is not shown after an error.
+    expect(within(screen.getByText('Students enrolled').parentElement).getByText('-')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /try again/i }));
     expect(mockRefetchProgram).toHaveBeenCalledTimes(1);
   });
