@@ -28,6 +28,7 @@ describe('programsApi getProgramDetail', () => {
         id: 7,
         name: 'AI Program',
         runs_count: 3,
+        students_enrolled: 5,
         courses: [
           {
             id: 2, course_id: 'course-b', course_name: 'B', sequence: 2,
@@ -44,7 +45,18 @@ describe('programsApi getProgramDetail', () => {
 
     expect(getProgramDetail).toHaveBeenCalledWith('7', 'inst-1');
     expect(result.data.runsCount).toBe(3);
+    expect(result.data.studentsEnrolled).toBe(5);
     expect(result.data.courses.map((course) => course.courseId)).toEqual(['course-a', 'course-b', 'course-c']);
+  });
+
+  test('preserves a zero enrollment count', async () => {
+    getProgramDetail.mockResolvedValue({
+      data: { id: 7, name: 'AI Program', students_enrolled: 0 },
+    });
+
+    const result = await fetchDetail(setupStore());
+
+    expect(result.data.studentsEnrolled).toBe(0);
   });
 
   test('returns an empty course list when the offering has no courses', async () => {

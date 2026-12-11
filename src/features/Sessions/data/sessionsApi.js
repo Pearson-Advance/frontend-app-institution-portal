@@ -232,6 +232,7 @@ export const sessionsApi = createApi({
         try {
           await queryFulfilled;
           dispatch(studentsApi.util.invalidateTags(['StudentsClass']));
+          dispatch(programsApi.util.invalidateTags(PROGRAM_TAGS));
         } catch {
           // Mutation failed; nothing to invalidate.
         }
