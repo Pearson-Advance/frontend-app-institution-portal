@@ -11,6 +11,7 @@ import {
   handleUpdateSession,
   handleDeleteSession,
   retrySessionCreation,
+  retryRunEnrollment,
   getSessionClasses,
 } from 'features/Sessions/data/api';
 
@@ -21,6 +22,7 @@ jest.mock('features/Sessions/data/api', () => ({
   handleUpdateSession: jest.fn(),
   handleDeleteSession: jest.fn(),
   retrySessionCreation: jest.fn(),
+  retryRunEnrollment: jest.fn(),
 }));
 
 jest.mock('@edx/frontend-platform/auth', () => ({
@@ -332,6 +334,114 @@ describe('sessionsApi getSessionClasses', () => {
     await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(1));
 
     await store.dispatch(sessionsApi.endpoints.retrySession.initiate(42));
+
+    await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('sessionsApi retryRunEnrollment', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('retries the run enrollment, returns it camelCased and invalidates StudentsClass', async () => {
+    retryRunEnrollment.mockResolvedValue({
+      data: { id: 502, offering_run_id: 42, fanout_status: 'completed' },
+    });
+    const { store, studentsClassInvalidations } = setupStore();
+
+    const result = await store.dispatch(sessionsApi.endpoints.retryRunEnrollment.initiate(502));
+
+    expect(retryRunEnrollment).toHaveBeenCalledWith(502);
+    expect(result.data).toEqual({ id: 502, offeringRunId: 42, fanoutStatus: 'completed' });
+    expect(studentsClassInvalidations()).toHaveLength(1);
+  });
+
+  test('returns status and backend errors on failure', async () => {
+    retryRunEnrollment.mockRejectedValue({
+      message: 'Request failed',
+      response: { status: 400, data: { detail: 'The enrollment is already completed.' } },
+    });
+    const { store, studentsClassInvalidations } = setupStore();
+
+    const result = await store.dispatch(sessionsApi.endpoints.retryRunEnrollment.initiate(502));
+
+    expect(result.error).toEqual({
+      status: 400,
+      data: { detail: 'The enrollment is already completed.' },
+      message: 'Request failed',
+    });
+    expect(studentsClassInvalidations()).toHaveLength(0);
+  });
+});
+
+describe('retryRunEnrollment api', () => {
+  test('posts to the run enrollment retry endpoint without a body', async () => {
+    const { retryRunEnrollment: realRetry } = jest.requireActual('features/Sessions/data/api');
+    const httpPost = jest.fn().mockResolvedValue({ data: {} });
+    getConfig.mockReturnValue({ COURSE_OPERATIONS_API_V2_BASE_URL: 'http://api/v2' });
+    getAuthenticatedHttpClient.mockReturnValue({ post: httpPost });
+
+    await realRetry(502);
+
+    expect(httpPost).toHaveBeenCalledWith('http://api/v2/offering-run-enrollments/502/retry/');
+  });
+});
+
+describe('sessionsApi getFailedRunEnrollments', () => {
+  const httpGet = jest.fn();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getConfig.mockReturnValue({ COURSE_OPERATIONS_API_V2_BASE_URL: 'http://api/v2' });
+    getAuthenticatedHttpClient.mockReturnValue({ get: httpGet });
+  });
+
+  test('requests the active failed enrollments of the session without pagination', async () => {
+    httpGet.mockResolvedValue({
+      data: [{
+        id: 51, offering_run_id: 42, username: 'luis', email: 'luis@example.com', fanout_status: 'failed',
+      }],
+    });
+    const { store } = setupStore();
+
+    const result = await store.dispatch(
+      sessionsApi.endpoints.getFailedRunEnrollments.initiate({ offeringRunId: 42 }),
+    );
+
+    expect(httpGet).toHaveBeenCalledWith('http://api/v2/offering-run-enrollments/', {
+      params: {
+        offering_run_id: 42, fanout_status: 'failed', is_active: true, limit: false,
+      },
+    });
+    expect(result.data).toEqual({
+      results: [{
+        id: 51, offeringRunId: 42, username: 'luis', email: 'luis@example.com', fanoutStatus: 'failed',
+      }],
+      count: 1,
+    });
+  });
+
+  test('supports paginated responses', async () => {
+    httpGet.mockResolvedValue({ data: { results: [{ id: 51 }], count: 1 } });
+    const { store } = setupStore();
+
+    const result = await store.dispatch(
+      sessionsApi.endpoints.getFailedRunEnrollments.initiate({ offeringRunId: 42 }),
+    );
+
+    expect(result.data).toEqual({ results: [{ id: 51 }], count: 1 });
+  });
+
+  test('refetches the failed enrollments after a retry, even when it fails', async () => {
+    httpGet.mockResolvedValue({ data: [] });
+    retryRunEnrollment.mockRejectedValue({ response: { status: 400, data: {} } });
+    const { store } = setupStore();
+
+    store.dispatch(sessionsApi.endpoints.getFailedRunEnrollments.initiate({ offeringRunId: 42 }));
+    await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(1));
+
+    await store.dispatch(sessionsApi.endpoints.retryRunEnrollment.initiate(51));
 
     await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(2));
   });

@@ -9,9 +9,14 @@ import { Button } from 'react-paragon-topaz';
 import LinkWithQuery from 'features/Main/LinkWithQuery';
 import AddSessionModal from 'features/Sessions/AddSessionModal';
 import EnrollStudentModal from 'features/Sessions/EnrollStudentModal';
+import FailedEnrollmentsModal from 'features/Sessions/FailedEnrollmentsModal';
 import SessionDetailTable from 'features/Sessions/SessionDetailTable';
 
-import { useGetSessionDetailQuery, useGetSessionClassesQuery } from 'features/Sessions/data/sessionsApi';
+import {
+  useGetSessionDetailQuery,
+  useGetSessionClassesQuery,
+  useGetFailedRunEnrollmentsQuery,
+} from 'features/Sessions/data/sessionsApi';
 import { useEditSession, useRetrySession } from 'features/Sessions/hooks';
 import { isSessionCreationFailed } from 'features/Sessions/data/utils';
 import { useInstitutionIdQueryParam } from 'hooks';
@@ -31,6 +36,7 @@ const SessionDetailPage = () => {
 
   const [isOpenEditSessionModal, openEditSessionModal, closeEditSessionModal] = useToggle(false);
   const [isOpenEnrollModal, openEnrollModal, closeEnrollModal] = useToggle(false);
+  const [isOpenFailedModal, openFailedModal, closeFailedModal] = useToggle(false);
   const [toastMessage, setToastMessage] = useState('');
 
   const { handleSubmit: handleEditSession, isLoading: isEditing } = useEditSession({
@@ -73,6 +79,12 @@ const SessionDetailPage = () => {
       refetchOnMountOrArgChange: true,
     },
   );
+
+  const { data: failedEnrollments } = useGetFailedRunEnrollmentsQuery(
+    { offeringRunId: sessionIdDecoded },
+    { skip: !sessionIdDecoded },
+  );
+  const failedEnrollmentsCount = failedEnrollments?.count ?? 0;
 
   useEffect(() => {
     if (institution?.id !== undefined && institutionRef.current === undefined) {
@@ -147,6 +159,26 @@ const SessionDetailPage = () => {
         </Alert>
       )}
 
+      {failedEnrollmentsCount > 0 && (
+        <Alert
+          variant="warning"
+          data-testid="session-failed-enrollments-alert"
+          actions={[
+            <Button key="retry-enrollments" onClick={openFailedModal}>
+              Retry enrollments
+            </Button>,
+          ]}
+        >
+          <Alert.Heading>
+            {failedEnrollmentsCount} learner(s) with an incomplete enrollment
+          </Alert.Heading>
+          <p className="mb-0">
+            Their enrollment stopped before finishing all the classes of this session.
+            Retry it to enroll them in the missing classes.
+          </p>
+        </Alert>
+      )}
+
       <div className="d-flex justify-content-end align-items-center my-3">
         <Button onClick={openEnrollModal} variant="outline-primary" className="mr-3 btn-outline-primary">
           Enroll student
@@ -174,6 +206,13 @@ const SessionDetailPage = () => {
           onClose={closeEnrollModal}
           sessionId={sessionIdDecoded}
           sessionName={sessionInfo.name}
+        />
+        <FailedEnrollmentsModal
+          isOpen={isOpenFailedModal}
+          onClose={closeFailedModal}
+          sessionId={sessionIdDecoded}
+          sessionName={sessionInfo.name}
+          onShowToast={setToastMessage}
         />
       </div>
 

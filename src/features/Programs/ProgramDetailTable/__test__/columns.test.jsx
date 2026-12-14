@@ -40,6 +40,18 @@ jest.mock('features/Sessions/EnrollStudentModal', () => function ({ isOpen, onCl
   ) : null;
 });
 
+jest.mock('features/Sessions/FailedEnrollmentsModal', () => function ({
+  isOpen, onClose, sessionId, onShowToast,
+}) {
+  return isOpen ? (
+    <div data-testid="failed-enrollments-modal">
+      <span>Failed enrollments for {sessionId}</span>
+      <button onClick={() => onShowToast('retried')} type="button">Retry From Modal</button>
+      <button onClick={onClose} type="button">Close Failed Modal</button>
+    </div>
+  ) : null;
+});
+
 jest.mock('features/Common/DeleteModal', () => function ({
   isOpen,
   onClose,
@@ -111,6 +123,57 @@ describe('ProgramDetailTable Columns Configuration', () => {
       mockRetrySession,
       { isLoading: false },
     ]);
+    jest.spyOn(sessionsApiModule, 'useGetFailedRunEnrollmentsQuery').mockReturnValue({
+      data: { results: [], count: 0 },
+    });
+  });
+
+  const mockFailedEnrollments = (count) => {
+    sessionsApiModule.useGetFailedRunEnrollmentsQuery.mockReturnValue({
+      data: { results: Array.from({ length: count }, (_, id) => ({ id })), count },
+    });
+  };
+
+  test('shows an incomplete enrollments badge next to the session name when some failed', () => {
+    mockFailedEnrollments(2);
+    const CellComponent = columns.find((col) => col.accessor === 'name').Cell;
+
+    renderWithProviders(<CellComponent row={mockRowData} />);
+
+    expect(sessionsApiModule.useGetFailedRunEnrollmentsQuery).toHaveBeenCalledWith(
+      { offeringRunId: 'session-2026-spring' },
+      { skip: false },
+    );
+    expect(screen.getByText('2 incomplete enrollment(s)')).toBeInTheDocument();
+  });
+
+  test('does not show the retry enrollments action nor badge without failed enrollments', () => {
+    const ActionsCell = getActionsCell();
+    const NameCell = columns.find((col) => col.accessor === 'name').Cell;
+
+    renderWithProviders(<><ActionsCell row={mockRowData} /><NameCell row={mockRowData} /></>);
+    fireEvent.click(screen.getByTestId('dropdown-action'));
+
+    expect(screen.queryByText(/retry enrollments/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/incomplete enrollment/i)).not.toBeInTheDocument();
+  });
+
+  test('opens the failed enrollments modal from the actions menu', () => {
+    mockFailedEnrollments(3);
+    const ActionsCell = getActionsCell();
+
+    renderWithProviders(<ActionsCell row={mockRowData} />);
+    fireEvent.click(screen.getByTestId('dropdown-action'));
+    fireEvent.click(screen.getByText('Retry enrollments (3)'));
+
+    expect(screen.getByTestId('failed-enrollments-modal')).toHaveTextContent(
+      'Failed enrollments for session-2026-spring',
+    );
+    fireEvent.click(screen.getByText('Retry From Modal'));
+    expect(mockOnShowToast).toHaveBeenCalledWith('retried');
+
+    fireEvent.click(screen.getByText('Close Failed Modal'));
+    expect(screen.queryByTestId('failed-enrollments-modal')).not.toBeInTheDocument();
   });
 
   afterEach(() => {

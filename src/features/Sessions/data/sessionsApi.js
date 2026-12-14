@@ -7,6 +7,8 @@ import {
   handleDeleteSession,
   retrySessionCreation,
   enrollStudentToSession,
+  retryRunEnrollment,
+  getFailedRunEnrollments,
   getSessionsByOffering,
   getSessionDetail,
   getSessionClasses,
@@ -32,7 +34,7 @@ const invalidateProgramData = async (dispatch, queryFulfilled) => {
 export const sessionsApi = createApi({
   reducerPath: 'sessionsApi',
   baseQuery: fakeBaseQuery(),
-  tagTypes: ['Sessions', 'SessionsOptions', 'SessionDetail', 'SessionClasses'],
+  tagTypes: ['Sessions', 'SessionsOptions', 'SessionDetail', 'SessionClasses', 'FailedRunEnrollments'],
   endpoints: (builder) => ({
     getSessionsList: builder.query({
       async queryFn({ institutionId, page = initialPage, params = {} }) {
@@ -124,6 +126,24 @@ export const sessionsApi = createApi({
         }
       },
       providesTags: ['SessionClasses'],
+    }),
+    getFailedRunEnrollments: builder.query({
+      async queryFn({ offeringRunId }) {
+        try {
+          const response = camelCaseObject(await getFailedRunEnrollments(offeringRunId));
+          const results = Array.isArray(response.data) ? response.data : response.data?.results || [];
+
+          return { data: { results, count: results.length } };
+        } catch (error) {
+          return {
+            error: {
+              status: error?.response?.status,
+              message: error?.message,
+            },
+          };
+        }
+      },
+      providesTags: ['FailedRunEnrollments'],
     }),
     addSession: builder.mutation({
       async queryFn(body) {
@@ -237,7 +257,36 @@ export const sessionsApi = createApi({
           // Mutation failed; nothing to invalidate.
         }
       },
-      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionsOptions', 'SessionClasses'],
+      invalidatesTags: [
+        'Sessions', 'SessionDetail', 'SessionsOptions', 'SessionClasses', 'FailedRunEnrollments',
+      ],
+    }),
+    retryRunEnrollment: builder.mutation({
+      async queryFn(runEnrollmentId) {
+        try {
+          const response = await retryRunEnrollment(runEnrollmentId);
+          return { data: camelCaseObject(response.data) };
+        } catch (error) {
+          return {
+            error: {
+              status: error?.response?.status,
+              data: error?.response?.data,
+              message: error?.message,
+            },
+          };
+        }
+      },
+      async onQueryStarted(_runEnrollmentId, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(studentsApi.util.invalidateTags(['StudentsClass']));
+        } catch {
+          // Mutation failed; nothing to invalidate.
+        }
+      },
+      // Also invalidated on error: a 400 (e.g. already completed or unenrolled) means the
+      // cached list of failed enrollments is stale.
+      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionClasses', 'FailedRunEnrollments'],
     }),
   }),
 });
@@ -250,6 +299,8 @@ export const {
   useDeleteSessionMutation,
   useRetrySessionMutation,
   useEnrollStudentInSessionMutation,
+  useRetryRunEnrollmentMutation,
   useGetSessionDetailQuery,
   useGetSessionClassesQuery,
+  useGetFailedRunEnrollmentsQuery,
 } = sessionsApi;

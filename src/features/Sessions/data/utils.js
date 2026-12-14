@@ -134,3 +134,59 @@ export const extractApiErrorMessage = (
 
   return isReadableMessage(error?.message) ? error.message : fallbackMessage;
 };
+
+export const ENROLLMENT_RETRY_FAILED_MESSAGE = 'Some classes still could not be enrolled. Please retry.';
+
+/**
+ * Only `failed` rows can be retried, through `POST offering-run-enrollments/{id}/retry/`
+ * with the id of their run enrollment. `rejected` rows have nothing to retry: the data
+ * must be corrected and sent again through the bulk endpoint.
+ */
+export const isEnrollmentRetryable = (item) => (
+  item?.status === ENROLLMENT_STATUS.FAILED && Boolean(item?.run_enrollment?.id)
+);
+
+/**
+ * Applies the outcome of a run enrollment retry (a `Promise.allSettled` entry) to its row.
+ * - 200: `fanoutStatus` decides; it can come back `completed` or stay `failed`.
+ * - 400: the retry is no longer possible (session not active, learner unenrolled or
+ *   already completed), so the row becomes `rejected` with the backend message.
+ * - Any other error (network, 5xx): the row stays `failed` so it can be retried again.
+ */
+export const applyEnrollmentRetryOutcome = (item, outcome) => {
+  if (outcome.status === 'fulfilled') {
+    const runEnrollment = outcome.value;
+    const isCompleted = runEnrollment?.fanoutStatus === ENROLLMENT_STATUS.COMPLETED;
+
+    return {
+      ...item,
+      status: isCompleted ? ENROLLMENT_STATUS.COMPLETED : ENROLLMENT_STATUS.FAILED,
+      error: isCompleted ? null : ENROLLMENT_RETRY_FAILED_MESSAGE,
+    };
+  }
+
+  const error = outcome.reason;
+  return {
+    ...item,
+    status: error?.status === 400 ? ENROLLMENT_STATUS.REJECTED : ENROLLMENT_STATUS.FAILED,
+    error: extractApiErrorMessage(error),
+  };
+};
+
+/**
+ * One-line summary of enrollment results for a toast: who was enrolled and,
+ * per error message, who could not be.
+ */
+export const buildEnrollmentSummary = (results = []) => {
+  const { completed, errorGroups } = groupEnrollmentResults(results);
+  const parts = [];
+
+  if (completed.length > 0) {
+    parts.push(`Successfully enrolled: ${completed.join(', ')}.`);
+  }
+  errorGroups.forEach(({ error, identifiers }) => {
+    parts.push(`${error.replace(/\.$/, '')}: ${identifiers.join(', ')}.`);
+  });
+
+  return parts.join(' ') || 'Successfully enrolled student(s) in the session.';
+};

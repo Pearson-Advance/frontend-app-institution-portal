@@ -11,13 +11,18 @@ import {
 import { Button } from 'react-paragon-topaz';
 import { logError } from '@edx/frontend-platform/logging';
 
-import { useEnrollStudentInSessionMutation } from 'features/Sessions/data/sessionsApi';
+import {
+  useEnrollStudentInSessionMutation,
+  useRetryRunEnrollmentMutation,
+} from 'features/Sessions/data/sessionsApi';
 import {
   parseIdentifiers,
-  isEnrollmentSuccessful,
+  isEnrollmentRetryable,
   mergeEnrollmentResults,
   groupEnrollmentResults,
   extractApiErrorMessage,
+  applyEnrollmentRetryOutcome,
+  buildEnrollmentSummary,
 } from 'features/Sessions/data/utils';
 
 import 'features/Classes/EnrollStudent/index.scss';
@@ -29,17 +34,19 @@ const EnrollStudentModal = ({
   sessionName,
 }) => {
   const [identifiersText, setIdentifiersText] = useState('');
-  const [hasFailedAttempt, setHasFailedAttempt] = useState(false);
   const [enrollmentResults, setEnrollmentResults] = useState([]);
+  const [isRetrying, setIsRetrying] = useState(false);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
-  const [enrollStudentInSession, { isLoading }] = useEnrollStudentInSessionMutation();
+  const [enrollStudentInSession, { isLoading: isEnrolling }] = useEnrollStudentInSessionMutation();
+  const [retryRunEnrollment] = useRetryRunEnrollmentMutation();
+
+  const isLoading = isEnrolling || isRetrying;
 
   useEffect(() => {
     if (!isOpen) {
       setIdentifiersText('');
-      setHasFailedAttempt(false);
       setEnrollmentResults([]);
     }
   }, [isOpen]);
@@ -48,6 +55,31 @@ const EnrollStudentModal = ({
     () => groupEnrollmentResults(enrollmentResults),
     [enrollmentResults],
   );
+
+  const retryableResults = useMemo(
+    () => enrollmentResults.filter(isEnrollmentRetryable),
+    [enrollmentResults],
+  );
+
+  const showToastMessage = (message) => {
+    setToastMessage(message);
+    setShowToast(true);
+  };
+
+  /**
+   * The modal only stays open while some row is `failed` (retryable). Otherwise it closes
+   * and reports the outcome in a toast: the enrolled learners and, if any, the errors
+   * (e.g. `rejected` rows). Returns true when the modal was closed.
+   */
+  const closeIfNothingToRetry = (results) => {
+    if (results.some(isEnrollmentRetryable)) { return false; }
+
+    setEnrollmentResults([]);
+    setIdentifiersText('');
+    showToastMessage(buildEnrollmentSummary(results));
+    onClose();
+    return true;
+  };
 
   const handleEnrollStudent = async (e) => {
     e.preventDefault();
@@ -63,35 +95,51 @@ const EnrollStudentModal = ({
       }).unwrap();
 
       const results = response?.results || [];
-      const unsuccessful = results.filter((item) => !isEnrollmentSuccessful(item.status));
+      const merged = mergeEnrollmentResults(enrollmentResults, results);
 
-      if (unsuccessful.length > 0) {
-        setEnrollmentResults((previous) => mergeEnrollmentResults(previous, results));
-        setIdentifiersText(
-          unsuccessful.map((item) => item.identifier).join(', '),
-        );
-        setHasFailedAttempt(true);
-        return;
-      }
+      if (closeIfNothingToRetry(merged)) { return; }
 
-      const enrolledList = results.map((item) => item.identifier).join(', ');
-      setEnrollmentResults([]);
-      setHasFailedAttempt(false);
+      setEnrollmentResults(merged);
       setIdentifiersText('');
-      setToastMessage(
-        enrolledList
-          ? `Successfully enrolled: ${enrolledList}.`
-          : 'Successfully enrolled student(s) in the session.',
-      );
-      setShowToast(true);
-      onClose();
     } catch (error) {
+      // e.g. 400 when the session is not active: nothing was processed.
       logError(error);
-      setHasFailedAttempt(true);
-      setToastMessage(extractApiErrorMessage(error));
-      setShowToast(true);
+      showToastMessage(extractApiErrorMessage(error));
+      onClose();
     }
   };
+
+  const handleRetryFailed = async (e) => {
+    e?.preventDefault();
+    if (retryableResults.length === 0) { return; }
+
+    setIsRetrying(true);
+    // There is no bulk retry: one request per failed row.
+    const outcomes = await Promise.allSettled(
+      retryableResults.map((item) => retryRunEnrollment(item.run_enrollment.id).unwrap()),
+    );
+    setIsRetrying(false);
+
+    outcomes
+      .filter((outcome) => outcome.status === 'rejected')
+      .forEach((outcome) => logError(outcome.reason));
+
+    const updatedRows = retryableResults.map(
+      (item, index) => applyEnrollmentRetryOutcome(item, outcomes[index]),
+    );
+    const merged = mergeEnrollmentResults(enrollmentResults, updatedRows);
+
+    if (!closeIfNothingToRetry(merged)) {
+      setEnrollmentResults(merged);
+    }
+  };
+
+  // While some row failed partway the modal is in retry mode: the textarea shows (read-only)
+  // exactly the learners that will be retried and the only action is Retry.
+  const isRetryMode = retryableResults.length > 0;
+  const textareaValue = isRetryMode
+    ? retryableResults.map((item) => item.identifier).join(', ')
+    : identifiersText;
 
   return (
     <>
@@ -120,7 +168,7 @@ const EnrollStudentModal = ({
             Session: {sessionName}
           </p>
 
-          <Form onSubmit={handleEnrollStudent}>
+          <Form onSubmit={isRetryMode ? handleRetryFailed : handleEnrollStudent}>
             <FormGroup controlId="studentInfo" className="mb-3">
               <Form.Control
                 as="textarea"
@@ -128,10 +176,11 @@ const EnrollStudentModal = ({
                 floatingLabel="Email or username"
                 className="mt-4 mb-2 mr-0 student-email"
                 name="studentEmail"
-                value={identifiersText}
+                value={textareaValue}
                 onChange={(e) => setIdentifiersText(e.target.value)}
                 required
                 autoResize
+                readOnly={isRetryMode}
                 disabled={isLoading}
               />
 
@@ -160,6 +209,13 @@ const EnrollStudentModal = ({
                   ))}
                 </div>
               )}
+
+              {retryableResults.length > 0 && (
+                <p className="mt-2 mb-0 small text-black" data-testid="retry-warning">
+                  {retryableResults.length} enrollment(s) failed partway. Retry them now, or
+                  later from the session actions if you close this window.
+                </p>
+              )}
             </FormGroup>
 
             <div className="d-flex justify-content-end mt-3">
@@ -180,7 +236,7 @@ const EnrollStudentModal = ({
                     data-testid="enroll-submit-spinner"
                   />
                 )}
-                {hasFailedAttempt ? 'Retry' : 'Send invite'}
+                {isRetryMode ? `Retry (${retryableResults.length})` : 'Send invite'}
               </Button>
             </div>
           </Form>
