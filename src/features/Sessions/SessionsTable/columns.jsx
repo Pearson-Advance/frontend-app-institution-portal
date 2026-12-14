@@ -15,6 +15,7 @@ import { formatUTCDate } from 'helpers';
 import LinkWithQuery from 'features/Main/LinkWithQuery';
 import DeleteModal from 'features/Common/DeleteModal';
 import AddSessionModal from 'features/Sessions/AddSessionModal';
+import EnrollStudentModal from 'features/Sessions/EnrollStudentModal';
 import { sessionModalDeleteText } from 'features/constants';
 
 import {
@@ -39,6 +40,7 @@ const SessionActions = ({ row, onShowToast = () => {} }) => {
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isEditModalOpen, openEditModal, closeEditModal] = useToggle(false);
+  const [isEnrollModalOpen, openEnrollModal, closeEnrollModal] = useToggle(false);
   const { handleSubmit: handleEditSession, isLoading: isEditing } = useEditSession({
     sessionId: id,
     onShowToast,
@@ -98,19 +100,14 @@ const SessionActions = ({ row, onShowToast = () => {} }) => {
               {isRetrying ? 'Retrying...' : 'Retry creation'}
             </Dropdown.Item>
           )}
-          <Dropdown.Item>
-            <LinkWithQuery
-              to={`/sessions/${encodeURIComponent(id)}`}
-              className="text-truncate text-decoration-none custom-text-black"
-            >
-              <i className="mb-1 mr-2 fa-regular fa-eye" />
-              View classes
-            </LinkWithQuery>
-          </Dropdown.Item>
-
           <Dropdown.Item onClick={openEditModal}>
             <i className="mb-1 mr-2 fa-solid fa-pencil" />
             Edit session
+          </Dropdown.Item>
+
+          <Dropdown.Item onClick={openEnrollModal}>
+            <i className="mr-2 fa-solid fa-user-plus" />
+            Enroll students
           </Dropdown.Item>
 
           <Dropdown.Item
@@ -138,6 +135,13 @@ const SessionActions = ({ row, onShowToast = () => {} }) => {
         isLoading={isEditing}
         sessionData={{ sessionId: id, sessionName: name, startDate }}
         isEditing
+      />
+
+      <EnrollStudentModal
+        isOpen={isEnrollModalOpen}
+        onClose={closeEnrollModal}
+        sessionId={id}
+        sessionName={name}
       />
 
       <DeleteModal

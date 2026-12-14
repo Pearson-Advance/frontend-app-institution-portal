@@ -1,12 +1,29 @@
 /* eslint-disable react/prop-types */
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import {
+  screen, fireEvent, waitFor,
+} from '@testing-library/react';
+import { getConfig } from '@edx/frontend-platform';
+import { renderWithProviders } from 'test-utils';
+import { setAssignStaffRole } from 'helpers';
+import { downloadGradebookCsv } from 'features/Classes/data/thunks';
 import { getColumns } from 'features/Sessions/SessionDetailTable/columns';
 
+jest.mock('@edx/frontend-platform', () => ({
+  ...jest.requireActual('@edx/frontend-platform'),
+  getConfig: jest.fn(),
+}));
+
 jest.mock('helpers', () => ({
+  ...jest.requireActual('helpers'),
   formatUTCDate: jest.fn((date) => `formatted-${date}`),
   formatInstructorsWithStatus: jest.fn((instructors) => instructors?.map((i) => i.name) || []),
+  setAssignStaffRole: jest.fn(),
+}));
+
+jest.mock('features/Classes/data/thunks', () => ({
+  ...jest.requireActual('features/Classes/data/thunks'),
+  downloadGradebookCsv: jest.fn(),
 }));
 
 jest.mock('features/Courses/AddClass', () => function MockAddClass({
@@ -61,18 +78,35 @@ describe('SessionDetailTable columns', () => {
   };
 
   const onClassUpdated = jest.fn();
+  const onShowToast = jest.fn();
+  const config = {
+    LEARNING_MICROFRONTEND_URL: 'http://learning.test',
+    GRADEBOOK_MICROFRONTEND_URL: 'http://gradebook.test',
+    LMS_BASE_URL: 'http://lms.test',
+  };
 
   const renderCell = (columnHeader, props) => {
-    const columns = getColumns({ sessionId: 'session-2026-spring', onClassUpdated });
+    const columns = getColumns({ sessionId: 'session-2026-spring', onClassUpdated, onShowToast });
     const column = columns.find((col) => col.Header === columnHeader || col.accessor === columnHeader);
     const CellComponent = column.Cell;
 
-    return render(
-      <MemoryRouter>
-        <CellComponent {...props} />
-      </MemoryRouter>,
-    );
+    return renderWithProviders(<CellComponent {...props} />);
   };
+
+  const openMenu = (customData = {}) => {
+    renderCell('', createCellProps('actions', customData));
+    fireEvent.click(screen.getByTestId('dropdown-action'));
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getConfig.mockReturnValue(config);
+    jest.spyOn(window, 'open').mockImplementation(() => null);
+  });
+
+  afterEach(() => {
+    window.open.mockRestore();
+  });
 
   describe('Actions Column', () => {
     test('renders dropdown button and handles opening "Edit Class" modal', () => {
@@ -119,6 +153,93 @@ describe('SessionDetailTable columns', () => {
         'href',
         `/manage-instructors/${encodeURIComponent(mockRowData.masterCourseId)}/${encodeURIComponent(mockRowData.classId)}`,
       );
+    });
+  });
+
+  describe('Class shortcuts', () => {
+    test('renders the class actions in the expected order', () => {
+      openMenu();
+
+      const labels = Array.from(document.querySelectorAll('.dropdown-item'))
+        .map((item) => item.textContent.trim());
+
+      expect(labels).toEqual([
+        'Edit class',
+        'Manage Instructors',
+        'View class content',
+        'Gradebook',
+        'Download gradebook',
+        'Schedule',
+      ]);
+    });
+
+    test('"View class content" assigns the staff role and opens the class home', () => {
+      openMenu();
+      fireEvent.click(screen.getByText('View class content'));
+
+      expect(setAssignStaffRole).toHaveBeenCalledWith(
+        `${config.LEARNING_MICROFRONTEND_URL}/course/${mockRowData.classId}/home`,
+        mockRowData.classId,
+      );
+    });
+
+    test('"Gradebook" opens the gradebook MFE in a new tab', () => {
+      openMenu();
+      fireEvent.click(screen.getByText('Gradebook'));
+
+      expect(window.open).toHaveBeenCalledWith(
+        `${config.GRADEBOOK_MICROFRONTEND_URL}/gradebook/${mockRowData.classId}`,
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
+
+    test('"Gradebook" falls back to the LMS when the gradebook MFE is not configured', () => {
+      getConfig.mockReturnValue({ ...config, GRADEBOOK_MICROFRONTEND_URL: undefined });
+      openMenu();
+      fireEvent.click(screen.getByText('Gradebook'));
+
+      expect(window.open).toHaveBeenCalledWith(
+        `${config.LMS_BASE_URL}/gradebook/${mockRowData.classId}`,
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
+
+    test('"Schedule" opens the CCX coach dashboard and keeps CCX ids intact', () => {
+      const ccxId = 'ccx-v1:demo+CS101+2026+ccx@1';
+      openMenu({ classId: ccxId });
+      fireEvent.click(screen.getByText('Schedule'));
+
+      expect(window.open).toHaveBeenCalledWith(
+        `${config.LMS_BASE_URL}/courses/${ccxId}/ccx_coach`,
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
+
+    test('"Download gradebook" dispatches the export, disables itself while running and ignores repeated clicks', async () => {
+      let resolveDownload;
+      downloadGradebookCsv.mockImplementation(() => () => new Promise((resolve) => {
+        resolveDownload = resolve;
+      }));
+
+      openMenu();
+      fireEvent.click(screen.getByTestId('download-gradebook-action'));
+
+      expect(downloadGradebookCsv).toHaveBeenCalledWith(mockRowData.classId, onShowToast);
+      await waitFor(() => {
+        expect(screen.getByTestId('download-gradebook-action')).toHaveTextContent('Downloading gradebook…');
+      });
+      expect(screen.getByTestId('download-gradebook-action')).toHaveAttribute('aria-disabled', 'true');
+
+      fireEvent.click(screen.getByTestId('download-gradebook-action'));
+      expect(downloadGradebookCsv).toHaveBeenCalledTimes(1);
+
+      resolveDownload();
+      await waitFor(() => {
+        expect(screen.getByTestId('download-gradebook-action')).toHaveTextContent('Download gradebook');
+      });
     });
   });
 

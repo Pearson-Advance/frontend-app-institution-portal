@@ -12,10 +12,11 @@ import { formatUTCDate, formatInstructorsWithStatus } from 'helpers';
 
 import AddClass from 'features/Courses/AddClass';
 import LinkWithQuery from 'features/Main/LinkWithQuery';
+import { useClassActions } from 'features/Classes/hooks';
 
 import 'assets/global.scss';
 
-const ClassActions = ({ row, onClassUpdated }) => {
+const ClassActions = ({ row, onClassUpdated, onShowToast }) => {
   const {
     classId,
     className,
@@ -28,6 +29,13 @@ const ClassActions = ({ row, onClassUpdated }) => {
   } = row.original;
 
   const [isOpenEditClassModal, openEditClassModal, closeEditClassModal] = useToggle(false);
+  const {
+    handleViewClassContent,
+    handleGradebook,
+    handleSchedule,
+    handleDownloadGradebook,
+    isDownloadingGradebook,
+  } = useClassActions(classId, onShowToast);
 
   const handleCloseEditClassModal = () => {
     closeEditClassModal();
@@ -60,6 +68,26 @@ const ClassActions = ({ row, onClassUpdated }) => {
               Manage Instructors
             </LinkWithQuery>
           </Dropdown.Item>
+          <Dropdown.Item onClick={handleViewClassContent}>
+            <i className="fa-regular fa-eye mr-2 mb-1" />
+            View class content
+          </Dropdown.Item>
+          <Dropdown.Item onClick={handleGradebook}>
+            <i className="fa-regular fa-book mr-2 mb-1" />
+            Gradebook
+          </Dropdown.Item>
+          <Dropdown.Item
+            onClick={handleDownloadGradebook}
+            disabled={isDownloadingGradebook}
+            data-testid="download-gradebook-action"
+          >
+            <i className="fa-regular fa-download mr-2 mb-1" />
+            {isDownloadingGradebook ? 'Downloading gradebook…' : 'Download gradebook'}
+          </Dropdown.Item>
+          <Dropdown.Item onClick={handleSchedule}>
+            <i className="fa-regular fa-calendar mr-2 mb-1" />
+            Schedule
+          </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown>
       <AddClass
@@ -81,13 +109,19 @@ const ClassActions = ({ row, onClassUpdated }) => {
   );
 };
 
-const getColumns = ({ sessionId = '', onClassUpdated = () => {} } = {}) => [
+const getColumns = ({
+  sessionId = '',
+  onClassUpdated = () => {},
+  onShowToast = () => {},
+} = {}) => [
   {
     Header: '',
     accessor: 'actions',
     cellClassName: 'dropdownColumn',
     disableSortBy: true,
-    Cell: ({ row }) => <ClassActions row={row} onClassUpdated={onClassUpdated} />,
+    Cell: ({ row }) => (
+      <ClassActions row={row} onClassUpdated={onClassUpdated} onShowToast={onShowToast} />
+    ),
   },
   {
     Header: 'Class Name',

@@ -1,7 +1,6 @@
 import React, { useState, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { Button } from 'react-paragon-topaz';
-import { getConfig } from '@edx/frontend-platform';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -14,7 +13,6 @@ import {
 import { MoreVert } from '@openedx/paragon/icons';
 import { logError } from '@edx/frontend-platform/logging';
 
-import { setAssignStaffRole } from 'helpers';
 import { useInstitutionIdQueryParam, useToast } from 'hooks';
 import { RequestStatus, modalDeleteText } from 'features/constants';
 
@@ -24,8 +22,9 @@ import EnrollStudent from 'features/Classes/EnrollStudent';
 
 import { resetClassState } from 'features/Courses/data/slice';
 import { deleteClass, toggleClassVisibility } from 'features/Courses/data/thunks';
-import { fetchLabSummaryLink, downloadGradebookCsv } from 'features/Classes/data/thunks';
+import { fetchLabSummaryLink } from 'features/Classes/data/thunks';
 import { classesApi, useGetClassesByCourseQuery } from 'features/Classes/data/classesApi';
+import { useClassActions } from 'features/Classes/hooks';
 
 const initialDeletionClassState = {
   isModalOpen: false,
@@ -41,20 +40,23 @@ const Actions = ({ previousPage, variant }) => {
   const isSessionVariant = variant === 'session';
   const deletionState = useSelector((state) => state.courses.newClass.status);
   const selectedInstitution = useSelector((state) => state.main.selectedInstitution);
-  const gradebookUrl = getConfig().GRADEBOOK_MICROFRONTEND_URL || getConfig().LMS_BASE_URL;
   const {
     isVisible,
     message,
     showToast,
     hideToast,
   } = useToast();
+  const {
+    handleViewClassContent,
+    handleGradebook,
+    handleSchedule,
+    handleDownloadGradebook,
+    isDownloadingGradebook,
+  } = useClassActions(classIdDecoded, showToast);
 
   const [deletionClassState, setDeletionState] = useState(initialDeletionClassState);
-  const [isDownloadingGradebook, setIsDownloadingGradebook] = useState(false);
   const [isTogglingVisibility, setIsTogglingVisibility] = useState(false);
   const isTogglingVisibilityRef = useRef(false);
-
-  const classLink = `${getConfig().LEARNING_MICROFRONTEND_URL}/course/${classIdDecoded}/home`;
 
   const { data: classes = [] } = useGetClassesByCourseQuery(
     { institutionId: selectedInstitution.id, courseId: courseIdDecoded },
@@ -85,28 +87,6 @@ const Actions = ({ previousPage, variant }) => {
 
   const handleManageButton = () => {
     navigate(addQueryParam(`/manage-instructors/${courseId}/${classId}?previous=${previousPage}`));
-  };
-
-  const handleGradebookButton = () => {
-    window.open(`${gradebookUrl}/gradebook/${classIdDecoded}`, '_blank', 'noopener,noreferrer');
-  };
-
-  const handleScheduleButton = () => {
-    window.open(`${getConfig().LMS_BASE_URL}/courses/${classIdDecoded}/ccx_coach`, '_blank', 'noopener,noreferrer');
-  };
-
-  const handleDownloadGradebook = async () => {
-    if (isDownloadingGradebook) {
-      return;
-    }
-
-    setIsDownloadingGradebook(true);
-
-    try {
-      await dispatch(downloadGradebookCsv(classIdDecoded, showToast));
-    } finally {
-      setIsDownloadingGradebook(false);
-    }
   };
 
   const handleResetDeletion = () => {
@@ -198,7 +178,7 @@ const Actions = ({ previousPage, variant }) => {
           alt="menu for actions"
         />
         <Dropdown.Menu>
-          <Dropdown.Item onClick={() => setAssignStaffRole(classLink, classIdDecoded)}>
+          <Dropdown.Item onClick={handleViewClassContent}>
             <i className="fa-solid fa-arrow-up-right-from-square mr-2 mb-1" />
             Class content
           </Dropdown.Item>
@@ -210,7 +190,7 @@ const Actions = ({ previousPage, variant }) => {
             <i className="fa-regular fa-pencil mr-2 mb-1" />
             Edit class
           </Dropdown.Item>
-          <Dropdown.Item onClick={handleGradebookButton}>
+          <Dropdown.Item onClick={handleGradebook}>
             <i className="fa-regular fa-book mr-2 mb-1" />
             Gradebook
           </Dropdown.Item>
@@ -222,7 +202,7 @@ const Actions = ({ previousPage, variant }) => {
             <i className="fa-regular fa-download mr-2 mb-1" />
             {isDownloadingGradebook ? 'Downloading gradebook…' : 'Download gradebook'}
           </Dropdown.Item>
-          <Dropdown.Item onClick={handleScheduleButton}>
+          <Dropdown.Item onClick={handleSchedule}>
             <i className="fa-regular fa-calendar mr-2 mb-1" />
             Schedule
           </Dropdown.Item>
