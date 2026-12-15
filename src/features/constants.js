@@ -56,6 +56,17 @@ export const LICENSE_POOL_TYPES = {
 };
 
 /**
+ * User-facing labels for license pool types. Offering-type pools are shown as "Program".
+ * @readonly
+ * @enum {string}
+ */
+export const LICENSE_POOL_TYPE_LABELS = {
+  [LICENSE_POOL_TYPES.COURSES]: 'Courses',
+  [LICENSE_POOL_TYPES.CATALOG]: 'Catalog',
+  [LICENSE_POOL_TYPES.OFFERING]: 'Program',
+};
+
+/**
  * Constants status.
  * @readonly
  * @enum {string}

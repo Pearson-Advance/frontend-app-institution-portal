@@ -65,6 +65,9 @@ const Actions = ({ previousPage, variant }) => {
     (classElement) => classElement.classId === classIdDecoded,
   );
 
+  // Classes that belong to a session (offering run) are enrolled through the session.
+  const canEnrollStudents = !isSessionVariant && !classInfo?.offeringRunId;
+
   const [isOpenEditModal, openEditModal, closeEditModal] = useToggle(false);
   const [isEnrollModalOpen, setIsEnrollModalOpen] = useState(false);
 
@@ -176,7 +179,7 @@ const Actions = ({ previousPage, variant }) => {
       >
         {message}
       </Toast>
-      {!isSessionVariant && (
+      {canEnrollStudents && (
       <Button
         onClick={handleEnrollStudentModal}
         className="text-decoration-none text-white button-view-class mr-3"
@@ -270,7 +273,9 @@ const Actions = ({ previousPage, variant }) => {
         title={modalDeleteText.title}
         textModal={modalDeleteText.body}
       />
-      <EnrollStudent isOpen={isEnrollModalOpen} onClose={handleEnrollStudentModal} />
+      {canEnrollStudents && (
+        <EnrollStudent isOpen={isEnrollModalOpen} onClose={handleEnrollStudentModal} />
+      )}
     </>
   );
 };

@@ -1,3 +1,4 @@
+import { render, screen } from '@testing-library/react';
 import { columns, getColumns } from 'features/Licenses/LicensesTable/columns';
 
 describe('columns in license table', () => {
@@ -53,5 +54,21 @@ describe('getColumns in license table', () => {
 
     expect(typeColumn).toHaveProperty('accessor', 'licenseType');
     expect(result.find((column) => column.Header === 'Consumed')).toBeUndefined();
+  });
+});
+
+describe('Type column cell', () => {
+  const typeColumn = getColumns(true).find((column) => column.Header === 'Type');
+  const renderCell = (licenseType) => render(typeColumn.Cell({ row: { values: { licenseType } } }));
+
+  test('shows "Program" for offering-type licenses', () => {
+    renderCell('offering');
+    expect(screen.getByText('Program')).toBeInTheDocument();
+    expect(screen.queryByText('offering')).not.toBeInTheDocument();
+  });
+
+  test('shows the label for other license types', () => {
+    renderCell('courses');
+    expect(screen.getByText('Courses')).toBeInTheDocument();
   });
 });

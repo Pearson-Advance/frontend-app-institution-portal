@@ -104,7 +104,15 @@ function toggleClassVisibility(classId, hidden) {
     } catch (error) {
       dispatch(newClassFailed());
       logError(error);
-      const message = 'Class visibility could not be updated';
+      let message = 'Class visibility could not be updated';
+
+      // 409: the class belongs to a session (offering run), so the backend explains
+      // in `hidden` that its visibility has to be changed through the session.
+      const hiddenError = error?.response?.data?.hidden;
+      if (error?.response?.status === 409 && hiddenError) {
+        message = Array.isArray(hiddenError) ? hiddenError.join(' ') : String(hiddenError);
+      }
+
       dispatch(updateNotificationMsg(message));
       return { success: false, message };
     }

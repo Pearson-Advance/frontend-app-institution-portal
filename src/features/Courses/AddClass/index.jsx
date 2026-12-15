@@ -68,8 +68,14 @@ const AddClass = ({
 
     if (isEditing) {
       try {
-        dataClass.append('class_id', courseInfo.classId);
-        await dispatch(editClass(dataClass));
+        // Sent as JSON, not multipart: DRF reads a missing boolean in form data as `false`,
+        // so a form body would always send `hidden=false`, which the API rejects (409) for
+        // classes that belong to an Offering Run. Empty fields are left out, as DRF does for forms.
+        const editData = Object.fromEntries(
+          [...dataClass.entries()].filter(([key, value]) => key !== 'hidden' && value !== ''),
+        );
+        editData.class_id = courseInfo.classId;
+        await dispatch(editClass(editData));
         onClose();
         setShowToast(true);
       } catch (error) {

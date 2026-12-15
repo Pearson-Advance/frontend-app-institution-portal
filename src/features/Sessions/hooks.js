@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { logError } from '@edx/frontend-platform/logging';
 
 import { formatUTCDate, buildFilterParams } from 'helpers';
+import { useInstitutionIdQueryParam } from 'hooks';
 
 import {
   useAddSessionMutation,
@@ -98,7 +100,8 @@ export const useRetrySession = ({ sessionId, onShowToast = () => {} }) => {
  * only `status` is checked (never whether classes have a `ccx_id`):
  * - `creation_failed`: the modal stays open in retry mode (`isRetryable`) and shows
  *   `retryMessage` inside the modal (no toast, since the modal covers it).
- * - `active`: success toast and the modal closes.
+ * - `active`: success toast, the modal closes and the user is redirected to the new
+ *   session's detail page (keeping the program as the back link).
  * Request errors (400, 403, 500, ...) show the backend message in the toast and close the modal.
  */
 export const useCreateSession = ({
@@ -110,6 +113,8 @@ export const useCreateSession = ({
   const [addSession, { isLoading }] = useAddSessionMutation();
   const [retrySession, { isLoading: isRetrying }] = useRetrySessionMutation();
   const [failedSession, setFailedSession] = useState(null);
+  const navigate = useNavigate();
+  const addQueryParam = useInstitutionIdQueryParam();
 
   const handleClose = () => {
     setFailedSession(null);
@@ -124,6 +129,9 @@ export const useCreateSession = ({
 
     onShowToast(SESSION_CREATED_MESSAGE);
     handleClose();
+    navigate(addQueryParam(
+      `/sessions/${encodeURIComponent(session.id)}?programId=${encodeURIComponent(offeringId)}`,
+    ));
   };
 
   const handleRequestError = (error, message) => {
