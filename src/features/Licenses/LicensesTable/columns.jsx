@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types */
 import LinkWithQuery from 'features/Main/LinkWithQuery';
+import { LICENSE_POOL_TYPE_LABELS } from 'features/constants';
 
 const licenseNameColumn = {
   Header: 'License Pool',
@@ -10,7 +11,11 @@ const licenseNameColumn = {
 const typeColumn = {
   Header: 'Type',
   accessor: 'licenseType',
-  Cell: ({ row }) => (<span className="text-capitalize">{row.values.licenseType}</span>),
+  Cell: ({ row }) => (
+    <span className="text-capitalize">
+      {LICENSE_POOL_TYPE_LABELS[row.values.licenseType] ?? row.values.licenseType}
+    </span>
+  ),
 };
 
 const baseColumns = [

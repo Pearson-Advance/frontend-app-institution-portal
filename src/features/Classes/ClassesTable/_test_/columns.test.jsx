@@ -210,6 +210,24 @@ describe('columns', () => {
     expect(getByText('Delete Class')).toBeInTheDocument();
   });
 
+  test('hides Enroll student when the class belongs to a session', () => {
+    const ActionColumn = () => columns[0].Cell({
+      row: {
+        values: { masterCourseName: 'course example' },
+        original: { ...classDataMock, offeringRunId: 42 },
+      },
+    });
+
+    const { queryByText, getByText, getByTestId } = renderWithProviders(<ActionColumn />, {
+      initialEntries: ['/classes/'],
+    });
+
+    fireEvent.click(getByTestId('droprown-action'));
+
+    expect(queryByText('Enroll student')).not.toBeInTheDocument();
+    expect(getByText('Edit Class')).toBeInTheDocument();
+  });
+
   test('opens the CCX Coach Dashboard in a new tab when Schedule is clicked', async () => {
     const openSpy = jest.spyOn(window, 'open').mockImplementation(() => {});
 

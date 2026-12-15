@@ -46,7 +46,11 @@ const columns = [
         maxStudents,
         labSummaryTag,
         hidden,
+        offeringRunId,
       } = row.original;
+
+      // Classes that belong to a session (offering run) are enrolled through the session.
+      const isSessionClass = Boolean(offeringRunId);
 
       const initialDeletionClassState = {
         isModalOpen: false,
@@ -214,10 +218,12 @@ const columns = [
               <i className="fa-solid fa-pencil mr-2 mb-1" />
               Edit Class
             </Dropdown.Item>
-            <Dropdown.Item onClick={openEnrollModal}>
-              <i className="fa-solid fa-user-plus mr-2" />
-              Enroll student
-            </Dropdown.Item>
+            {!isSessionClass && (
+              <Dropdown.Item onClick={openEnrollModal}>
+                <i className="fa-solid fa-user-plus mr-2" />
+                Enroll student
+              </Dropdown.Item>
+            )}
             <Dropdown.Item onClick={handleGradebookButton}>
               <i className="fa-regular fa-book mr-2 mb-1" />
               Gradebook
@@ -289,15 +295,17 @@ const columns = [
               textModal={modalDeleteText.body}
             />
           </Dropdown.Menu>
-          <EnrollStudent
-            isOpen={isOpenEnrollModal}
-            onClose={() => {
-              closeEnrollModal();
-              finalCall();
-            }}
-            customClassId={classId}
-            classNameDisplay={className}
-          />
+          {!isSessionClass && (
+            <EnrollStudent
+              isOpen={isOpenEnrollModal}
+              onClose={() => {
+                closeEnrollModal();
+                finalCall();
+              }}
+              customClassId={classId}
+              classNameDisplay={className}
+            />
+          )}
         </Dropdown>
       );
     },

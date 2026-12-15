@@ -178,4 +178,25 @@ describe('Courses redux tests', () => {
     expect(store.getState().courses.newClass.status).toEqual('error');
     expect(store.getState().courses.notificationMessage).toEqual('Class visibility could not be updated');
   });
+
+  test('shows the backend message when the class belongs to a session (409)', async () => {
+    const classApiUrl = `${process.env.COURSE_OPERATIONS_API_V2_BASE_URL}/classes/`;
+    const backendMessage = 'This class belongs to an Offering Run and its visibility cannot be changed on its own. Hide or show the Offering Run instead.';
+    axiosMock.onPatch(classApiUrl).reply(409, { hidden: [backendMessage] });
+
+    const result = await toggleClassVisibility('ccx1', true)(store.dispatch, store.getState);
+
+    expect(result).toEqual({ success: false, message: backendMessage });
+    expect(store.getState().courses.newClass.status).toEqual('error');
+    expect(store.getState().courses.notificationMessage).toEqual(backendMessage);
+  });
+
+  test('keeps the generic message on a 409 without a hidden error', async () => {
+    const classApiUrl = `${process.env.COURSE_OPERATIONS_API_V2_BASE_URL}/classes/`;
+    axiosMock.onPatch(classApiUrl).reply(409, { detail: 'Conflict' });
+
+    await executeThunk(toggleClassVisibility('ccx1', true), store.dispatch, store.getState);
+
+    expect(store.getState().courses.notificationMessage).toEqual('Class visibility could not be updated');
+  });
 });

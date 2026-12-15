@@ -14,6 +14,17 @@ jest.mock('@edx/frontend-platform/logging', () => ({
   logError: jest.fn(),
 }));
 
+const mockNavigate = jest.fn();
+
+jest.mock('react-router-dom', () => ({
+  ...jest.requireActual('react-router-dom'),
+  useNavigate: () => mockNavigate,
+}));
+
+jest.mock('hooks', () => ({
+  useInstitutionIdQueryParam: () => (url) => `${url}&institutionId=3`,
+}));
+
 const DUPLICATED_NAME = 'This Institution already has a Run with that name for this Offering.';
 
 describe('useEditSession', () => {
@@ -235,6 +246,7 @@ describe('useCreateSession', () => {
     expect(onShowToast).toHaveBeenCalledWith('Session created successfully.');
     expect(onClose).toHaveBeenCalled();
     expect(result.current.isRetryable).toBe(false);
+    expect(mockNavigate).toHaveBeenCalledWith('/sessions/42?programId=7&institutionId=3');
   });
 
   test.each([
@@ -251,6 +263,7 @@ describe('useCreateSession', () => {
     );
     expect(onShowToast).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   test('retries the failed session and closes the modal when it becomes active', async () => {
@@ -263,6 +276,7 @@ describe('useCreateSession', () => {
     expect(mockRetrySession).toHaveBeenCalledWith(42);
     expect(onShowToast).toHaveBeenCalledWith('Session created successfully.');
     expect(onClose).toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith('/sessions/42?programId=7&institutionId=3');
     expect(result.current.isRetryable).toBe(false);
     expect(result.current.retryMessage).toBe('');
   });

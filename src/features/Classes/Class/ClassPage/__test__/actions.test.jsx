@@ -180,3 +180,34 @@ describe('Class Details Actions - session variant', () => {
     expect(getByText('Schedule')).toBeInTheDocument();
   });
 });
+
+describe('Class Details Actions - session classes', () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('shows Invite students to enroll for a class that is not part of a session', () => {
+    useGetClassesByCourseQuery.mockReturnValue({
+      data: [{ classId, className: 'Test class', hidden: false }],
+    });
+
+    const { getByText, getByTestId } = renderActions();
+
+    expect(getByText('Invite students to enroll')).toBeInTheDocument();
+    expect(getByTestId('enroll-student')).toBeInTheDocument();
+  });
+
+  test('hides Invite students to enroll when the class has an offering run id', () => {
+    useGetClassesByCourseQuery.mockReturnValue({
+      data: [{
+        classId, className: 'Test class', hidden: false, offeringRunId: 42,
+      }],
+    });
+
+    const { queryByText, queryByTestId, getByText } = renderActions();
+
+    expect(queryByText('Invite students to enroll')).not.toBeInTheDocument();
+    expect(queryByTestId('enroll-student')).not.toBeInTheDocument();
+    expect(getByText('Hide class')).toBeInTheDocument();
+  });
+});
