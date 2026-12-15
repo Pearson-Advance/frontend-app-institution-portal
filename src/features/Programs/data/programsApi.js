@@ -1,13 +1,12 @@
 import { createApi, fakeBaseQuery } from '@reduxjs/toolkit/query/react';
 import { camelCaseObject } from '@edx/frontend-platform';
 import { getPrograms, getProgramDetail } from 'features/Programs/data/api';
-import { getLicensesByInstitution } from 'features/Common/data/api';
 import { initialPage } from 'features/constants';
 
 export const programsApi = createApi({
   reducerPath: 'programsApi',
   baseQuery: fakeBaseQuery(),
-  tagTypes: ['Programs', 'ProgramDetail', 'InstitutionLicenses'],
+  tagTypes: ['Programs', 'ProgramDetail'],
   endpoints: (builder) => ({
     getProgramsList: builder.query({
       async queryFn({
@@ -57,38 +56,10 @@ export const programsApi = createApi({
       },
       providesTags: ['ProgramDetail'],
     }),
-
-    getInstitutionLicenses: builder.query({
-      async queryFn({ institutionId }) {
-        try {
-          const response = camelCaseObject(
-            await getLicensesByInstitution(institutionId, false, 1, { type: 'offering' }),
-          );
-          const rawLicenses = Array.isArray(response.data) ? response.data : [];
-
-          const options = rawLicenses.map((license) => ({
-            value: license.licenseId,
-            label: license.licenseName,
-            raw: license,
-          }));
-
-          return { data: options };
-        } catch (error) {
-          return {
-            error: {
-              status: error?.response?.status,
-              message: error?.message,
-            },
-          };
-        }
-      },
-      providesTags: ['InstitutionLicenses'],
-    }),
   }),
 });
 
 export const {
   useGetProgramsListQuery,
   useGetProgramDetailQuery,
-  useGetInstitutionLicensesQuery,
 } = programsApi;

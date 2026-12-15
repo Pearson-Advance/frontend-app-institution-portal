@@ -9,16 +9,15 @@ import {
   Col,
   Toast,
 } from '@openedx/paragon';
-import { Button, Select } from 'react-paragon-topaz';
+import { Button } from 'react-paragon-topaz';
 
 import { SESSION_CREATION_FAILED_MESSAGE } from 'features/Sessions/data/utils';
 
-const EMPTY_OPTIONS = [];
+export const NO_COVERING_LICENSE_MESSAGE = 'No active license covers this Program. Contact Pearson.';
 
 const initialFormData = {
   sessionName: '',
   startDate: '',
-  selectedLicense: null,
 };
 
 const AddSessionModal = ({
@@ -31,9 +30,9 @@ const AddSessionModal = ({
   showToast,
   setShowToast,
   toastMessage,
-  licenseOptions = EMPTY_OPTIONS,
-  isLoadingLicenses,
-  isErrorLicenses,
+  license,
+  isLoadingLicense,
+  isErrorLicense,
   isRetryable,
   onRetry,
   isRetrying,
@@ -49,6 +48,8 @@ const AddSessionModal = ({
   // so the form is locked while it is in retry mode.
   const isRetryMode = !isEditing && isRetryable;
   const isBusy = isLoading || isRetrying;
+  // A new session always runs under the license that covers the Program (sent by the offerings API).
+  const isMissingLicense = !isEditing && !license?.licenseId;
 
   const getSubmitButtonText = () => {
     if (isLoading) { return 'Saving...'; }
@@ -65,43 +66,20 @@ const AddSessionModal = ({
     setValidated(false);
 
     if (isEditing && sessionData) {
-      const matchedLicense = licenseOptions.find(
-        (opt) => opt.value === sessionData.licenseId,
-      ) || null;
-
       setFormData({
         sessionName: sessionData.sessionName || '',
         startDate: sessionData.startDate ? sessionData.startDate.split('T')[0] : '',
-        selectedLicense: matchedLicense,
       });
     } else {
-      setFormData({
-        ...initialFormData,
-        selectedLicense: licenseOptions.length === 1 ? licenseOptions[0] : null,
-      });
+      setFormData(initialFormData);
     }
-  }, [isOpen, isEditing, sessionData, licenseOptions]);
-
-  useEffect(() => {
-    if (!isOpen || isEditing || licenseOptions.length !== 1) { return; }
-
-    setFormData((prev) => (
-      prev.selectedLicense ? prev : { ...prev, selectedLicense: licenseOptions[0] }
-    ));
-  }, [isOpen, isEditing, licenseOptions]);
+  }, [isOpen, isEditing, sessionData]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({
       ...prev,
       [name]: value,
-    }));
-  };
-
-  const handleLicenseChange = (option) => {
-    setFormData((prev) => ({
-      ...prev,
-      selectedLicense: option,
     }));
   };
 
@@ -121,7 +99,7 @@ const AddSessionModal = ({
 
     const form = e.currentTarget;
 
-    if (form.checkValidity() === false || (!isEditing && !formData.selectedLicense)) {
+    if (form.checkValidity() === false || isMissingLicense) {
       e.stopPropagation();
       setValidated(true);
       return;
@@ -129,7 +107,7 @@ const AddSessionModal = ({
 
     await onSubmit({
       ...formData,
-      licenseId: formData.selectedLicense?.value,
+      licenseId: isEditing ? undefined : license?.licenseId,
     });
   };
 
@@ -166,27 +144,21 @@ const AddSessionModal = ({
               />
             </Form.Group>
 
-            {!isEditing && (
-              <Form.Group className="mb-3 mr-2">
-                <Select
-                  placeholder="Select a license"
-                  name="licenseId"
-                  className="select"
-                  options={licenseOptions}
-                  onChange={handleLicenseChange}
-                  value={formData.selectedLicense}
-                  isLoading={isLoadingLicenses}
-                  isDisabled={isLoadingLicenses || isErrorLicenses || isRetryMode}
-                />
-                {isErrorLicenses && (
+            {/* The license is not shown; only explain why the session cannot be created without one. */}
+            {isMissingLicense && !isRetryMode && (
+              <Form.Group className="mb-3">
+                {isLoadingLicense && (
+                  <p className="mb-0 small" data-testid="session-license-loading">Loading license...</p>
+                )}
+                {!isLoadingLicense && isErrorLicense && (
                   <div className="invalid-feedback d-block" role="alert">
                     Unable to load licenses. Please refresh and try again.
                   </div>
                 )}
-                {!isErrorLicenses && validated && !formData.selectedLicense && (
-                  <div className="invalid-feedback d-block">
-                    Please select a license.
-                  </div>
+                {!isLoadingLicense && !isErrorLicense && (
+                  <Alert variant="warning" className="mb-0" data-testid="session-no-license-alert">
+                    {NO_COVERING_LICENSE_MESSAGE}
+                  </Alert>
                 )}
               </Form.Group>
             )}
@@ -223,7 +195,7 @@ const AddSessionModal = ({
               ) : (
                 <Button
                   type="submit"
-                  disabled={isLoading || (!isEditing && !formData.selectedLicense)}
+                  disabled={isLoading || isMissingLicense}
                 >
                   {getSubmitButtonText()}
                 </Button>
@@ -254,18 +226,17 @@ AddSessionModal.propTypes = {
     sessionId: PropTypes.string,
     sessionName: PropTypes.string,
     startDate: PropTypes.string,
-    licenseId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   }),
   isEditing: PropTypes.bool,
   showToast: PropTypes.bool,
   setShowToast: PropTypes.func,
   toastMessage: PropTypes.string,
-  licenseOptions: PropTypes.arrayOf(PropTypes.shape({
-    value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
-    label: PropTypes.string.isRequired,
-  })),
-  isLoadingLicenses: PropTypes.bool,
-  isErrorLicenses: PropTypes.bool,
+  license: PropTypes.shape({
+    licenseId: PropTypes.number,
+    licenseName: PropTypes.string,
+  }),
+  isLoadingLicense: PropTypes.bool,
+  isErrorLicense: PropTypes.bool,
   isRetryable: PropTypes.bool,
   onRetry: PropTypes.func,
   isRetrying: PropTypes.bool,
@@ -279,9 +250,9 @@ AddSessionModal.defaultProps = {
   showToast: false,
   setShowToast: () => {},
   toastMessage: '',
-  licenseOptions: EMPTY_OPTIONS,
-  isLoadingLicenses: false,
-  isErrorLicenses: false,
+  license: null,
+  isLoadingLicense: false,
+  isErrorLicense: false,
   isRetryable: false,
   onRetry: () => {},
   isRetrying: false,

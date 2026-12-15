@@ -28,10 +28,13 @@ jest.mock('features/Main/LinkWithQuery', () => function ({ to, children, classNa
   );
 });
 
-jest.mock('features/Sessions/AddSessionModal', () => function ({ isOpen, onClose, programInfo }) {
+jest.mock('features/Sessions/AddSessionModal', () => function ({
+  isOpen, onClose, license, isLoadingLicense, isErrorLicense,
+}) {
   return isOpen ? (
     <div data-testid="add-session-modal">
-      <span>Modal Open for {programInfo?.programId}</span>
+      <span data-testid="modal-license">{license ? `${license.licenseId}:${license.licenseName}` : 'no-license'}</span>
+      <span data-testid="modal-license-state">{`loading=${isLoadingLicense} error=${isErrorLicense}`}</span>
       <button onClick={onClose} type="button">Close Modal</button>
     </div>
   ) : null;
@@ -50,6 +53,7 @@ describe('ProgramDetailPage Component', () => {
     name: 'Master in Computer Science',
     studentsEnrolled: 999,
     runsCount: 3,
+    license: { licenseId: 7, licenseName: 'Offering License' },
   };
 
   const mockSessionsData = {
@@ -76,11 +80,6 @@ describe('ProgramDetailPage Component', () => {
       isLoading: false,
       isError: false,
       refetch: mockRefetchProgram,
-    });
-
-    jest.spyOn(programsApiModule, 'useGetInstitutionLicensesQuery').mockReturnValue({
-      data: [{ value: 1, label: 'License Offering' }],
-      isLoading: false,
     });
 
     jest.spyOn(sessionsApiModule, 'useGetSessionsByOfferingQuery').mockReturnValue({
@@ -180,10 +179,26 @@ describe('ProgramDetailPage Component', () => {
     fireEvent.click(addSessionButton);
 
     expect(screen.getByTestId('add-session-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('modal-license')).toHaveTextContent('7:Offering License');
 
     const closeModalButton = screen.getByRole('button', { name: /close modal/i });
     fireEvent.click(closeModalButton);
 
     expect(screen.queryByTestId('add-session-modal')).not.toBeInTheDocument();
+  });
+
+  test('passes no license to the modal when no active license covers the Program', () => {
+    jest.spyOn(programsApiModule, 'useGetProgramDetailQuery').mockReturnValue({
+      data: { ...mockProgramData, license: null },
+      isLoading: false,
+      isError: false,
+      refetch: mockRefetchProgram,
+    });
+
+    renderWithProviders(<ProgramDetailPage />, { preloadedState });
+    fireEvent.click(screen.getByRole('button', { name: /add session/i }));
+
+    expect(screen.getByTestId('modal-license')).toHaveTextContent('no-license');
+    expect(screen.getByTestId('modal-license-state')).toHaveTextContent('loading=false error=false');
   });
 });

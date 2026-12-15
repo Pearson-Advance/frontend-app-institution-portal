@@ -13,23 +13,11 @@ import { MoreHoriz } from '@openedx/paragon/icons';
 import AddSessionModal from 'features/Sessions/AddSessionModal';
 import LinkWithQuery from 'features/Main/LinkWithQuery';
 import { useCreateSession } from 'features/Sessions/hooks';
-import { useGetInstitutionLicensesQuery } from 'features/Programs/data/programsApi';
-
-const EMPTY_LICENSE_OPTIONS = [];
 
 const ProgramActions = ({ row }) => {
   const institution = useSelector((state) => state.main.selectedInstitution);
 
-  const { id } = row.original;
-
-  const {
-    data: licenseOptions = EMPTY_LICENSE_OPTIONS,
-    isLoading: isLoadingLicenses,
-    isError: isErrorLicenses,
-  } = useGetInstitutionLicensesQuery(
-    { institutionId: institution?.id },
-    { skip: !institution?.id },
-  );
+  const { id, license } = row.original;
 
   const [isCreateSessionOpen, openCreateSession, closeCreateSession] = useToggle(false);
   const [showToast, setShowToast] = useState(false);
@@ -86,9 +74,7 @@ const ProgramActions = ({ row }) => {
         showToast={showToast}
         setShowToast={setShowToast}
         toastMessage={toastMessage}
-        licenseOptions={licenseOptions}
-        isLoadingLicenses={isLoadingLicenses}
-        isErrorLicenses={isErrorLicenses}
+        license={license}
       />
     </>
   );
