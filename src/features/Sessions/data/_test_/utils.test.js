@@ -8,6 +8,10 @@ import {
   extractApiErrorMessage,
   SESSION_STATUS,
   isSessionCreationFailed,
+  isEnrollmentRetryable,
+  applyEnrollmentRetryOutcome,
+  ENROLLMENT_RETRY_FAILED_MESSAGE,
+  buildEnrollmentSummary,
 } from 'features/Sessions/data/utils';
 
 describe('Sessions data utils', () => {
@@ -162,5 +166,67 @@ describe('isSessionCreationFailed', () => {
     expect(isSessionCreationFailed({ status: SESSION_STATUS.CREATION_FAILED })).toBe(true);
     expect(isSessionCreationFailed({ status: SESSION_STATUS.ACTIVE })).toBe(false);
     expect(isSessionCreationFailed(undefined)).toBe(false);
+  });
+});
+
+describe('isEnrollmentRetryable', () => {
+  test('only failed rows with a run enrollment id are retryable', () => {
+    expect(isEnrollmentRetryable({ status: 'failed', run_enrollment: { id: 1 } })).toBe(true);
+    expect(isEnrollmentRetryable({ status: 'failed', run_enrollment: null })).toBe(false);
+    expect(isEnrollmentRetryable({ status: 'rejected', run_enrollment: null })).toBe(false);
+    expect(isEnrollmentRetryable({ status: 'completed', run_enrollment: { id: 1 } })).toBe(false);
+    expect(isEnrollmentRetryable(undefined)).toBe(false);
+  });
+});
+
+describe('applyEnrollmentRetryOutcome', () => {
+  const row = {
+    identifier: 'a@example.com',
+    status: 'failed',
+    error: 'boom',
+    run_enrollment: { id: 1 },
+  };
+
+  test('marks the row completed when the fanout completes', () => {
+    expect(applyEnrollmentRetryOutcome(row, {
+      status: 'fulfilled',
+      value: { id: 1, fanoutStatus: 'completed' },
+    })).toEqual({ ...row, status: 'completed', error: null });
+  });
+
+  test('keeps the row failed when the fanout still fails', () => {
+    expect(applyEnrollmentRetryOutcome(row, {
+      status: 'fulfilled',
+      value: { id: 1, fanoutStatus: 'failed' },
+    })).toEqual({ ...row, status: 'failed', error: ENROLLMENT_RETRY_FAILED_MESSAGE });
+  });
+
+  test('rejects the row with the backend message on a 400', () => {
+    expect(applyEnrollmentRetryOutcome(row, {
+      status: 'rejected',
+      reason: { status: 400, data: { detail: 'The session is not active.' } },
+    })).toEqual({ ...row, status: 'rejected', error: 'The session is not active.' });
+  });
+
+  test('keeps the row failed on unexpected errors', () => {
+    expect(applyEnrollmentRetryOutcome(row, {
+      status: 'rejected',
+      reason: { status: 500, data: '<html></html>' },
+    })).toEqual({ ...row, status: 'failed', error: DEFAULT_ENROLLMENT_ERROR });
+  });
+});
+
+describe('buildEnrollmentSummary', () => {
+  test('lists enrolled learners and groups the errors', () => {
+    expect(buildEnrollmentSummary([
+      { identifier: 'a', status: 'completed' },
+      { identifier: 'b', status: 'rejected', error: 'Unknown user.' },
+      { identifier: 'c', status: 'rejected', error: 'Unknown user.' },
+      { identifier: 'd', status: 'pending', error: null },
+    ])).toBe('Successfully enrolled: a. Unknown user: b, c. Enrollment pending: d.');
+  });
+
+  test('falls back to a generic success message when there are no results', () => {
+    expect(buildEnrollmentSummary([])).toBe('Successfully enrolled student(s) in the session.');
   });
 });

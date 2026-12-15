@@ -133,7 +133,44 @@ function enrollStudentToSession(offeringRunId, data) {
   );
 }
 
+/**
+ * Retries a learner's enrollment in a session (run enrollment) whose fanout failed.
+ * Only the missing classes are enrolled; existing ones are not repeated nor consume seats.
+ * Responds 200 with the updated run enrollment (its `fanout_status` may still be `failed`),
+ * and 400 if the session is not active, the learner was unenrolled or it is already completed.
+ */
+function retryRunEnrollment(runEnrollmentId) {
+  const apiV2BaseUrl = getConfig().COURSE_OPERATIONS_API_V2_BASE_URL;
+
+  return getAuthenticatedHttpClient().post(
+    `${apiV2BaseUrl}/offering-run-enrollments/${encodeURIComponent(runEnrollmentId)}/retry/`,
+  );
+}
+
+/**
+ * Lists the enrollments of a session (offering run) whose fanout failed and that are still
+ * active, i.e. the ones that can be resumed with `retryRunEnrollment`. Each row carries the
+ * learner's `username` and `email`. Unpaginated (`limit=false`).
+ */
+function getFailedRunEnrollments(offeringRunId) {
+  const apiV2BaseUrl = getConfig().COURSE_OPERATIONS_API_V2_BASE_URL;
+
+  return getAuthenticatedHttpClient().get(
+    `${apiV2BaseUrl}/offering-run-enrollments/`,
+    {
+      params: {
+        offering_run_id: offeringRunId,
+        fanout_status: 'failed',
+        is_active: true,
+        limit: false,
+      },
+    },
+  );
+}
+
 export {
+  getFailedRunEnrollments,
+  retryRunEnrollment,
   getSessionsByOffering,
   handleNewSession,
   handleUpdateSession,

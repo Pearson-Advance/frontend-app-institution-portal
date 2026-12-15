@@ -13,6 +13,14 @@ jest.mock('@edx/frontend-platform/logging', () => ({
 
 describe('EnrollStudentModal Component', () => {
   const mockEnrollStudentInSession = jest.fn();
+  const mockRetryRunEnrollment = jest.fn();
+
+  const failedRow = (identifier, id, error = 'No seats.') => ({
+    identifier,
+    status: 'failed',
+    error,
+    run_enrollment: { id, fanout_status: 'failed', is_active: true },
+  });
 
   const defaultProps = {
     isOpen: true,
@@ -25,6 +33,10 @@ describe('EnrollStudentModal Component', () => {
     jest.clearAllMocks();
     jest.spyOn(sessionsApiModule, 'useEnrollStudentInSessionMutation').mockReturnValue([
       mockEnrollStudentInSession,
+      { isLoading: false },
+    ]);
+    jest.spyOn(sessionsApiModule, 'useRetryRunEnrollmentMutation').mockReturnValue([
+      mockRetryRunEnrollment,
       { isLoading: false },
     ]);
   });
@@ -106,21 +118,13 @@ describe('EnrollStudentModal Component', () => {
     });
   });
 
-  test('groups partial failure/rejected results below textarea, keeps failed identifiers, and switches button to Retry', async () => {
+  test('switches to retry mode: lists all results, shows only the failed learners in a read-only textarea and only the Retry action', async () => {
     mockEnrollStudentInSession.mockReturnValue({
       unwrap: jest.fn().mockResolvedValue({
         results: [
           { identifier: 'ok@example.com', status: 'completed', error: null },
-          {
-            identifier: 'fail1@example.com',
-            status: 'failed',
-            error: 'The license reached the maximum limit of purchased seats.',
-          },
-          {
-            identifier: 'fail2@example.com',
-            status: 'failed',
-            error: 'The license reached the maximum limit of purchased seats.',
-          },
+          failedRow('fail1@example.com', 501, 'The license reached the maximum limit of purchased seats.'),
+          failedRow('fail2@example.com', 502, 'The license reached the maximum limit of purchased seats.'),
           {
             identifier: 'unknown@example',
             status: 'rejected',
@@ -151,15 +155,26 @@ describe('EnrollStudentModal Component', () => {
     });
 
     expect(defaultProps.onClose).not.toHaveBeenCalled();
-    expect(textarea).toHaveValue('fail1@example.com, fail2@example.com, unknown@example');
-    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+    expect(textarea).toHaveValue('fail1@example.com, fail2@example.com');
+    expect(textarea).toHaveAttribute('readonly');
+    expect(screen.getByRole('button', { name: 'Retry (2)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /send invite/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId('retry-warning')).toHaveTextContent(
+      'later from the session actions',
+    );
   });
 
-  test('treats statuses other than completed as errors consistently (no success toast)', async () => {
+  test('closes the modal and shows the errors in a toast when no row can be retried', async () => {
     mockEnrollStudentInSession.mockReturnValue({
       unwrap: jest.fn().mockResolvedValue({
         results: [
           { identifier: 'ok@example.com', status: 'completed', error: null },
+          {
+            identifier: 'nobody@example.com',
+            status: 'rejected',
+            error: 'No registered user matches this username or email.',
+            run_enrollment: null,
+          },
           { identifier: 'waiting@example.com', status: 'pending', error: null },
         ],
       }),
@@ -167,66 +182,161 @@ describe('EnrollStudentModal Component', () => {
 
     renderWithProviders(<EnrollStudentModal {...defaultProps} />);
 
-    const textarea = screen.getByLabelText(/email or username/i);
-    fireEvent.change(textarea, { target: { value: 'ok@example.com, waiting@example.com' } });
+    fireEvent.change(screen.getByLabelText(/email or username/i), {
+      target: { value: 'ok@example.com, nobody@example.com, waiting@example.com' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /send invite/i }));
 
     await waitFor(() => {
-      const feedback = screen.getByTestId('enrollment-results-feedback');
-      expect(feedback).toHaveTextContent('Successfully enrolled (1): ok@example.com');
-      expect(feedback).toHaveTextContent('Enrollment pending. (1): waiting@example.com');
+      expect(screen.getByTestId('toast-message')).toHaveTextContent(
+        'Successfully enrolled: ok@example.com. '
+        + 'No registered user matches this username or email: nobody@example.com. '
+        + 'Enrollment pending: waiting@example.com.',
+      );
+      expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
     });
-
-    expect(screen.queryByTestId('toast-message')).not.toBeInTheDocument();
-    expect(defaultProps.onClose).not.toHaveBeenCalled();
-    expect(textarea).toHaveValue('waiting@example.com');
-    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+    expect(mockRetryRunEnrollment).not.toHaveBeenCalled();
   });
 
-  test('merges results across retries so earlier successes stay in the feedback', async () => {
-    mockEnrollStudentInSession
-      .mockReturnValueOnce({
-        unwrap: jest.fn().mockResolvedValue({
-          results: [
-            { identifier: 'ok@example.com', status: 'completed', error: null },
-            { identifier: 'a@example.com', status: 'failed', error: 'No seats.' },
-            { identifier: 'b@example.com', status: 'failed', error: 'No seats.' },
-          ],
-        }),
-      })
-      .mockReturnValueOnce({
-        unwrap: jest.fn().mockResolvedValue({
-          results: [
-            { identifier: 'a@example.com', status: 'completed', error: null },
-            { identifier: 'b@example.com', status: 'rejected', error: 'Unknown user.' },
-          ],
-        }),
-      });
+  test('retries each failed row with its run enrollment id and merges the outcomes', async () => {
+    mockEnrollStudentInSession.mockReturnValue({
+      unwrap: jest.fn().mockResolvedValue({
+        results: [
+          { identifier: 'ok@example.com', status: 'completed', error: null },
+          failedRow('a@example.com', 501),
+          failedRow('b@example.com', 502),
+          failedRow('c@example.com', 503),
+          {
+            identifier: 'x@example.com',
+            status: 'rejected',
+            error: 'Unknown user.',
+            run_enrollment: null,
+          },
+        ],
+      }),
+    });
+    mockRetryRunEnrollment.mockImplementation((id) => ({
+      unwrap: () => ({
+        501: () => Promise.resolve({ id: 501, fanoutStatus: 'completed' }),
+        502: () => Promise.resolve({ id: 502, fanoutStatus: 'failed' }),
+        // eslint-disable-next-line prefer-promise-reject-errors
+        503: () => Promise.reject({ status: 400, data: { detail: 'The learner was unenrolled.' } }),
+      }[id]()),
+    }));
 
     renderWithProviders(<EnrollStudentModal {...defaultProps} />);
 
     const textarea = screen.getByLabelText(/email or username/i);
-    fireEvent.change(textarea, { target: { value: 'ok@example.com, a@example.com, b@example.com' } });
+    fireEvent.change(textarea, {
+      target: { value: 'ok@example.com, a@example.com, b@example.com, c@example.com, x@example.com' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /send invite/i }));
 
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
-    });
-    expect(textarea).toHaveValue('a@example.com, b@example.com');
-
-    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry (3)' }));
 
     await waitFor(() => {
-      expect(mockEnrollStudentInSession).toHaveBeenLastCalledWith({
-        offeringRunId: 'session-2026-101',
-        data: { identifiers: 'a@example.com, b@example.com' },
-      });
       const feedback = screen.getByTestId('enrollment-results-feedback');
       expect(feedback).toHaveTextContent('Successfully enrolled (2): ok@example.com, a@example.com');
-      expect(feedback).toHaveTextContent('Unknown user. (1): b@example.com');
-      expect(feedback).not.toHaveTextContent('No seats.');
+      expect(feedback).toHaveTextContent(
+        'Some classes still could not be enrolled. Please retry. (1): b@example.com',
+      );
+      expect(feedback).toHaveTextContent('The learner was unenrolled. (1): c@example.com');
+      expect(feedback).toHaveTextContent('Unknown user. (1): x@example.com');
     });
+
+    expect(mockRetryRunEnrollment).toHaveBeenCalledTimes(3);
+    expect(mockRetryRunEnrollment).toHaveBeenCalledWith(501);
+    expect(mockRetryRunEnrollment).toHaveBeenCalledWith(502);
+    expect(mockRetryRunEnrollment).toHaveBeenCalledWith(503);
+    expect(mockEnrollStudentInSession).toHaveBeenCalledTimes(1);
+    // Only the row still failed is retryable; the 400 one has nothing left to retry.
+    expect(screen.getByRole('button', { name: 'Retry (1)' })).toBeInTheDocument();
+    // The textarea follows the rows that are still retryable.
     expect(textarea).toHaveValue('b@example.com');
+    expect(defaultProps.onClose).not.toHaveBeenCalled();
+  });
+
+  test('closes the modal with a success toast once every failed row is retried successfully', async () => {
+    mockEnrollStudentInSession.mockReturnValue({
+      unwrap: jest.fn().mockResolvedValue({
+        results: [
+          { identifier: 'ok@example.com', status: 'completed', error: null },
+          failedRow('a@example.com', 501),
+        ],
+      }),
+    });
+    mockRetryRunEnrollment.mockReturnValue({
+      unwrap: jest.fn().mockResolvedValue({ id: 501, fanoutStatus: 'completed' }),
+    });
+
+    renderWithProviders(<EnrollStudentModal {...defaultProps} />);
+
+    fireEvent.change(screen.getByLabelText(/email or username/i), {
+      target: { value: 'ok@example.com, a@example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /send invite/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry (1)' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('toast-message')).toHaveTextContent(
+        'Successfully enrolled: ok@example.com, a@example.com.',
+      );
+      expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test('keeps a failed row retryable when the retry request fails unexpectedly', async () => {
+    mockEnrollStudentInSession.mockReturnValue({
+      unwrap: jest.fn().mockResolvedValue({ results: [failedRow('a@example.com', 501)] }),
+    });
+    const networkError = { status: undefined, message: 'Network Error' };
+    mockRetryRunEnrollment.mockReturnValue({
+      unwrap: jest.fn().mockRejectedValue(networkError),
+    });
+
+    renderWithProviders(<EnrollStudentModal {...defaultProps} />);
+
+    fireEvent.change(screen.getByLabelText(/email or username/i), { target: { value: 'a@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /send invite/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry (1)' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('enrollment-results-feedback')).toHaveTextContent(
+        'Network Error (1): a@example.com',
+      );
+    });
+    expect(logError).toHaveBeenCalledWith(networkError);
+    expect(screen.getByRole('button', { name: 'Retry (1)' })).toBeInTheDocument();
+  });
+
+  test('retry mode only retries the failed rows (no new bulk request)', async () => {
+    mockEnrollStudentInSession.mockReturnValue({
+      unwrap: jest.fn().mockResolvedValue({
+        results: [
+          failedRow('a@example.com', 501),
+          { identifier: 'typo@example', status: 'rejected', error: 'Unknown user.' },
+        ],
+      }),
+    });
+    mockRetryRunEnrollment.mockReturnValue({
+      unwrap: jest.fn().mockResolvedValue({ id: 501, fanoutStatus: 'failed' }),
+    });
+
+    renderWithProviders(<EnrollStudentModal {...defaultProps} />);
+
+    const textarea = screen.getByLabelText(/email or username/i);
+    fireEvent.change(textarea, { target: { value: 'a@example.com, typo@example' } });
+    fireEvent.click(screen.getByRole('button', { name: /send invite/i }));
+
+    await waitFor(() => expect(textarea).toHaveValue('a@example.com'));
+
+    fireEvent.submit(textarea.closest('form'));
+
+    await waitFor(() => expect(mockRetryRunEnrollment).toHaveBeenCalledWith(501));
+    expect(mockEnrollStudentInSession).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('enrollment-results-feedback')).toHaveTextContent(
+      'Unknown user. (1): typo@example',
+    );
   });
 
   test.each([
@@ -250,7 +360,7 @@ describe('EnrollStudentModal Component', () => {
     });
   });
 
-  test('handles API error, shows error toast, preserves input, and switches button to Retry', async () => {
+  test('closes the modal and shows the error toast when the bulk request fails', async () => {
     const apiError = {
       status: 400,
       data: { detail: 'The Offering Run is not fully set up yet.' },
@@ -274,9 +384,7 @@ describe('EnrollStudentModal Component', () => {
       );
     });
 
-    expect(defaultProps.onClose).not.toHaveBeenCalled();
-    expect(textarea).toHaveValue('learner1');
-    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+    expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
   });
 
   test('calls onClose when clicking the Cancel button', () => {

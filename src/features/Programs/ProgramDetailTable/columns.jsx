@@ -16,15 +16,31 @@ import { formatUTCDate } from 'helpers';
 import AddSessionModal from 'features/Sessions/AddSessionModal';
 import DeleteModal from 'features/Common/DeleteModal';
 import EnrollStudentModal from 'features/Sessions/EnrollStudentModal';
+import FailedEnrollmentsModal from 'features/Sessions/FailedEnrollmentsModal';
 import LinkWithQuery from 'features/Main/LinkWithQuery';
 
 import { sessionModalDeleteText } from 'features/constants';
 
-import { useDeleteSessionMutation } from 'features/Sessions/data/sessionsApi';
+import {
+  useDeleteSessionMutation,
+  useGetFailedRunEnrollmentsQuery,
+} from 'features/Sessions/data/sessionsApi';
 import { useEditSession, useRetrySession } from 'features/Sessions/hooks';
 import { extractApiErrorMessage, isSessionCreationFailed } from 'features/Sessions/data/utils';
 
 import 'assets/global.scss';
+
+/**
+ * Number of enrollments of the session whose fanout failed and can be retried.
+ * Every cell of the same row shares the request (same query args).
+ */
+const useFailedEnrollmentsCount = (sessionId) => {
+  const { data } = useGetFailedRunEnrollmentsQuery(
+    { offeringRunId: sessionId },
+    { skip: !sessionId },
+  );
+  return data?.count ?? 0;
+};
 
 const SessionRowActions = ({ row, onShowToast = () => {} }) => {
   const {
@@ -38,6 +54,8 @@ const SessionRowActions = ({ row, onShowToast = () => {} }) => {
   const [isOpenEditModal, openEditModal, closeEditModal] = useToggle(false);
   const [isOpenEnrollModal, openEnrollModal, closeEnrollModal] = useToggle(false);
   const [isOpenDeleteModal, openDeleteModal, closeDeleteModal] = useToggle(false);
+  const [isOpenFailedModal, openFailedModal, closeFailedModal] = useToggle(false);
+  const failedEnrollmentsCount = useFailedEnrollmentsCount(id);
 
   const { handleSubmit: handleEditSession, isLoading: isEditing } = useEditSession({
     sessionId: id,
@@ -77,6 +95,12 @@ const SessionRowActions = ({ row, onShowToast = () => {} }) => {
               {isRetrying ? 'Retrying...' : 'Retry creation'}
             </Dropdown.Item>
           )}
+          {failedEnrollmentsCount > 0 && (
+            <Dropdown.Item onClick={openFailedModal}>
+              <i className="fa-solid fa-user-clock mr-2 mb-1" />
+              Retry enrollments ({failedEnrollmentsCount})
+            </Dropdown.Item>
+          )}
           <Dropdown.Item onClick={openEditModal}>
             <i className="fa-solid fa-pencil mr-2 mb-1" />
             Edit session
@@ -108,6 +132,14 @@ const SessionRowActions = ({ row, onShowToast = () => {} }) => {
         sessionName={name}
       />
 
+      <FailedEnrollmentsModal
+        isOpen={isOpenFailedModal}
+        onClose={closeFailedModal}
+        sessionId={id}
+        sessionName={name}
+        onShowToast={onShowToast}
+      />
+
       <DeleteModal
         isLoading={isDeleting}
         isOpen={isOpenDeleteModal}
@@ -122,6 +154,7 @@ const SessionRowActions = ({ row, onShowToast = () => {} }) => {
 
 const SessionNameCell = ({ row }) => {
   const { programId } = useParams();
+  const failedEnrollmentsCount = useFailedEnrollmentsCount(row.original.id);
   return (
     <>
       <LinkWithQuery
@@ -132,6 +165,11 @@ const SessionNameCell = ({ row }) => {
       </LinkWithQuery>
       {isSessionCreationFailed(row.original) && (
         <Badge variant="danger" light className="ml-2">Creation failed</Badge>
+      )}
+      {failedEnrollmentsCount > 0 && (
+        <Badge variant="warning" light className="ml-2">
+          {failedEnrollmentsCount} incomplete enrollment(s)
+        </Badge>
       )}
     </>
   );

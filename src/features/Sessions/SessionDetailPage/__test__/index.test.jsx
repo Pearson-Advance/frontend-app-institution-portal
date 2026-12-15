@@ -6,7 +6,11 @@ import {
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 
-import { useGetSessionDetailQuery, useGetSessionClassesQuery } from 'features/Sessions/data/sessionsApi';
+import {
+  useGetSessionDetailQuery,
+  useGetSessionClassesQuery,
+  useGetFailedRunEnrollmentsQuery,
+} from 'features/Sessions/data/sessionsApi';
 import { useInstitutionIdQueryParam } from 'hooks';
 import { useEditSession, useRetrySession } from 'features/Sessions/hooks';
 
@@ -33,6 +37,7 @@ jest.mock('helpers', () => ({
 jest.mock('features/Sessions/data/sessionsApi', () => ({
   useGetSessionDetailQuery: jest.fn(),
   useGetSessionClassesQuery: jest.fn(),
+  useGetFailedRunEnrollmentsQuery: jest.fn(),
 }));
 
 jest.mock('@openedx/paragon', () => ({
@@ -81,6 +86,17 @@ jest.mock('features/Sessions/EnrollStudentModal', () => function MockEnrollStude
       <span>Session ID: {sessionId}</span>
       <span>Session Name: {sessionName}</span>
       <button onClick={onClose} type="button">Close Enroll Modal</button>
+    </div>
+  ) : null;
+});
+
+jest.mock('features/Sessions/FailedEnrollmentsModal', () => function MockFailedEnrollmentsModal({
+  isOpen, onClose, sessionId,
+}) {
+  return isOpen ? (
+    <div data-testid="failed-enrollments-modal">
+      <span>Failed Modal Session ID: {sessionId}</span>
+      <button onClick={onClose} type="button">Close Failed Modal</button>
     </div>
   ) : null;
 });
@@ -134,6 +150,7 @@ describe('SessionDetailPage Component', () => {
       data: mockSessionData,
       isLoading: false,
     });
+    useGetFailedRunEnrollmentsQuery.mockReturnValue({ data: { results: [], count: 0 } });
     useGetSessionClassesQuery.mockReturnValue({
       data: mockSessionClasses,
       isFetching: false,
@@ -316,6 +333,36 @@ describe('SessionDetailPage Component', () => {
     render(<SessionDetailPage />);
 
     expect(screen.getByRole('button', { name: /retrying/i })).toBeDisabled();
+  });
+
+  test('does not show the incomplete enrollments alert when there are none', () => {
+    render(<SessionDetailPage />);
+
+    expect(useGetFailedRunEnrollmentsQuery).toHaveBeenCalledWith(
+      { offeringRunId: 'session-2026' },
+      { skip: false },
+    );
+    expect(screen.queryByTestId('session-failed-enrollments-alert')).not.toBeInTheDocument();
+  });
+
+  test('shows the incomplete enrollments alert and opens the failed enrollments modal', () => {
+    useGetFailedRunEnrollmentsQuery.mockReturnValue({
+      data: { results: [{ id: 51 }, { id: 52 }], count: 2 },
+    });
+
+    render(<SessionDetailPage />);
+
+    expect(screen.getByTestId('session-failed-enrollments-alert')).toHaveTextContent(
+      '2 learner(s) with an incomplete enrollment',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /retry enrollments/i }));
+    expect(screen.getByTestId('failed-enrollments-modal')).toHaveTextContent(
+      'Failed Modal Session ID: session-2026',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /close failed modal/i }));
+    expect(screen.queryByTestId('failed-enrollments-modal')).not.toBeInTheDocument();
   });
 
   test('redirects to /programs when selected institution changes', () => {
