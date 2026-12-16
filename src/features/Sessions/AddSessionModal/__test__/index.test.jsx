@@ -4,10 +4,7 @@ import { renderWithProviders } from 'test-utils';
 import AddSessionModal from 'features/Sessions/AddSessionModal';
 
 describe('AddSessionModal Component', () => {
-  const mockLicenseOptions = [
-    { value: 1, label: 'License Offering 1' },
-    { value: 2, label: 'License Offering 2' },
-  ];
+  const mockLicense = { licenseId: 1, licenseName: 'License Offering 1' };
 
   const defaultProps = {
     isOpen: true,
@@ -19,8 +16,7 @@ describe('AddSessionModal Component', () => {
     showToast: false,
     setShowToast: jest.fn(),
     toastMessage: '',
-    licenseOptions: mockLicenseOptions,
-    isLoadingLicenses: false,
+    license: mockLicense,
   };
 
   const mockSessionData = {
@@ -39,8 +35,35 @@ describe('AddSessionModal Component', () => {
     expect(screen.getByRole('heading', { name: 'Add session' })).toBeInTheDocument();
     expect(screen.getByTestId('session_name_input')).toHaveValue('');
     expect(screen.getByTestId('start_date_input')).toHaveValue('');
-    expect(screen.getByText('Select a license')).toBeInTheDocument();
+    expect(screen.queryByText('License Offering 1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('session-no-license-alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /cancel/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /add session/i })).toBeEnabled();
+  });
+
+  test('shows the empty state and disables submit when no license covers the Program', () => {
+    renderWithProviders(<AddSessionModal {...defaultProps} license={null} />);
+
+    expect(screen.getByTestId('session-no-license-alert'))
+      .toHaveTextContent('No active license covers this Program. Contact Pearson.');
+    expect(screen.queryByText(/unable to load licenses/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /add session/i })).toBeDisabled();
+  });
+
+  test('shows the load error instead of the empty state when the license could not be loaded', () => {
+    renderWithProviders(<AddSessionModal {...defaultProps} license={null} isErrorLicense />);
+
+    expect(screen.getByText('Unable to load licenses. Please refresh and try again.')).toBeInTheDocument();
+    expect(screen.queryByTestId('session-no-license-alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /add session/i })).toBeDisabled();
+  });
+
+  test('shows a loading state instead of the empty state while the license loads', () => {
+    renderWithProviders(<AddSessionModal {...defaultProps} license={null} isLoadingLicense />);
+
+    expect(screen.getByTestId('session-license-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('session-no-license-alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /add session/i })).toBeDisabled();
   });
 
@@ -56,20 +79,16 @@ describe('AddSessionModal Component', () => {
     expect(screen.getByRole('heading', { name: 'Edit session' })).toBeInTheDocument();
     expect(screen.getByTestId('session_name_input')).toHaveValue('Spring 2026 Cohort');
     expect(screen.getByTestId('start_date_input')).toHaveValue('2026-03-01');
-    expect(screen.queryByText('Select a license')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('session-no-license-alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /save changes/i })).toBeInTheDocument();
   });
 
-  test('calls onSubmit with formData including licenseId when creating a new session', async () => {
+  test('calls onSubmit with the Program license id when creating a new session', async () => {
     renderWithProviders(<AddSessionModal {...defaultProps} />);
 
     fireEvent.change(screen.getByTestId('session_name_input'), {
       target: { value: 'New Cohort 2026' },
     });
-
-    const selectInput = screen.getByRole('combobox');
-    fireEvent.keyDown(selectInput, { key: 'ArrowDown', code: 40 });
-    fireEvent.click(screen.getByText('License Offering 1'));
 
     fireEvent.change(screen.getByTestId('start_date_input'), {
       target: { value: '2026-05-01' },
@@ -83,36 +102,7 @@ describe('AddSessionModal Component', () => {
       expect(defaultProps.onSubmit).toHaveBeenCalledWith({
         sessionName: 'New Cohort 2026',
         startDate: '2026-05-01',
-        selectedLicense: { value: 1, label: 'License Offering 1' },
         licenseId: 1,
-      });
-    });
-  });
-
-  test('auto-selects license when only one option is available and submits correctly', async () => {
-    renderWithProviders(
-      <AddSessionModal
-        {...defaultProps}
-        licenseOptions={[{ value: 3, label: 'Single License' }]}
-      />,
-    );
-
-    fireEvent.change(screen.getByTestId('session_name_input'), {
-      target: { value: 'Immediate Cohort 2026' },
-    });
-    fireEvent.change(screen.getByTestId('start_date_input'), {
-      target: { value: '2026-06-01' },
-    });
-
-    const submitBtn = screen.getByRole('button', { name: /add session/i });
-    fireEvent.click(submitBtn);
-
-    await waitFor(() => {
-      expect(defaultProps.onSubmit).toHaveBeenCalledWith({
-        sessionName: 'Immediate Cohort 2026',
-        startDate: '2026-06-01',
-        selectedLicense: { value: 3, label: 'Single License' },
-        licenseId: 3,
       });
     });
   });
@@ -137,7 +127,6 @@ describe('AddSessionModal Component', () => {
       expect(defaultProps.onSubmit).toHaveBeenCalledWith({
         sessionName: 'Updated Cohort Name',
         startDate: '2026-03-01',
-        selectedLicense: null,
         licenseId: undefined,
       });
     });
@@ -145,10 +134,7 @@ describe('AddSessionModal Component', () => {
 
   test('triggers form validation when required fields are missing', () => {
     renderWithProviders(
-      <AddSessionModal
-        {...defaultProps}
-        licenseOptions={[{ value: 1, label: 'License Offering 1' }]}
-      />,
+      <AddSessionModal {...defaultProps} />,
     );
 
     const submitBtn = screen.getByRole('button', { name: /add session/i });
@@ -189,7 +175,7 @@ describe('AddSessionModal Component', () => {
   describe('retry mode', () => {
     const retryProps = {
       ...defaultProps,
-      licenseOptions: [{ value: 15, label: 'License 15' }],
+      license: null,
       isRetryable: true,
       onRetry: jest.fn(),
     };
@@ -201,6 +187,7 @@ describe('AddSessionModal Component', () => {
       expect(screen.getByTestId('session_name_input')).toBeDisabled();
       expect(screen.getByTestId('start_date_input')).toBeDisabled();
       expect(screen.queryByRole('button', { name: /add session/i })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('session-no-license-alert')).not.toBeInTheDocument();
 
       const retryButton = screen.getByRole('button', { name: 'Retry' });
       expect(retryButton).toBeEnabled();

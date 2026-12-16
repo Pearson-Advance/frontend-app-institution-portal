@@ -46,8 +46,12 @@ jest.mock('@openedx/paragon', () => {
   };
 });
 
-jest.mock('features/Sessions/AddSessionModal', () => function ({ isOpen }) {
-  return isOpen ? <div data-testid="add-session-modal" /> : null;
+jest.mock('features/Sessions/AddSessionModal', () => function ({ isOpen, license }) {
+  return isOpen ? (
+    <div data-testid="add-session-modal">
+      {license ? `${license.licenseId}:${license.licenseName}` : 'no-license'}
+    </div>
+  ) : null;
 });
 
 describe('ProgramsTable columns', () => {
@@ -57,6 +61,7 @@ describe('ProgramsTable columns', () => {
       name: 'Cloud Practitioner Program',
       coursesCount: 3,
       runsCount: 2,
+      license: { licenseId: 9, licenseName: 'Cloud Offering License' },
     },
     values: { name: 'Cloud Practitioner Program' },
   };
@@ -91,6 +96,20 @@ describe('ProgramsTable columns', () => {
 
     await waitFor(() => {
       expect(component.getByTestId('add-session-modal')).toBeInTheDocument();
+    });
+  });
+
+  test.each([
+    [programRow, '9:Cloud Offering License'],
+    [{ ...programRow, original: { ...programRow.original, license: null } }, 'no-license'],
+  ])('passes the license of its own Program row to the modal', async (row, expected) => {
+    const ActionsCell = columns.find((column) => column.id === 'actions').Cell;
+
+    const component = renderWithProviders(<ActionsCell row={row} />);
+    fireEvent.click(component.getByTestId('create-session-action'));
+
+    await waitFor(() => {
+      expect(component.getByTestId('add-session-modal')).toHaveTextContent(expected);
     });
   });
 });

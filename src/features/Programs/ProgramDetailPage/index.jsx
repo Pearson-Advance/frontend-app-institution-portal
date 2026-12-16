@@ -15,13 +15,11 @@ import LinkWithQuery from 'features/Main/LinkWithQuery';
 import AddSessionModal from 'features/Sessions/AddSessionModal';
 import ProgramDetailTable from 'features/Programs/ProgramDetailTable';
 
-import { useGetProgramDetailQuery, useGetInstitutionLicensesQuery } from 'features/Programs/data/programsApi';
+import { useGetProgramDetailQuery } from 'features/Programs/data/programsApi';
 import { useGetSessionsByOfferingQuery } from 'features/Sessions/data/sessionsApi';
 import { useCreateSession } from 'features/Sessions/hooks';
 import { initialPage } from 'features/constants';
 import { useInstitutionIdQueryParam } from 'hooks';
-
-const EMPTY_LICENSE_OPTIONS = [];
 
 const ProgramDetailPage = () => {
   const navigate = useNavigate();
@@ -43,6 +41,7 @@ const ProgramDetailPage = () => {
       name: '-',
       runsCount: 0,
     },
+    isLoading: isLoadingProgram,
     isError: isErrorProgram,
     refetch: refetchProgram,
   } = useGetProgramDetailQuery(
@@ -60,15 +59,6 @@ const ProgramDetailPage = () => {
       page: currentPage,
     },
     { skip: !institution?.id || !programIdDecoded },
-  );
-
-  const {
-    data: licenseOptions = EMPTY_LICENSE_OPTIONS,
-    isLoading: isLoadingLicenses,
-    isError: isErrorLicenses,
-  } = useGetInstitutionLicensesQuery(
-    { institutionId: institution?.id },
-    { skip: !institution?.id },
   );
 
   const handleShowToast = useCallback((message) => {
@@ -164,9 +154,9 @@ const ProgramDetailPage = () => {
           showToast={showToast}
           setShowToast={setShowToast}
           toastMessage={toastMessage}
-          licenseOptions={licenseOptions}
-          isLoadingLicenses={isLoadingLicenses}
-          isErrorLicenses={isErrorLicenses}
+          license={programInfo.license}
+          isLoadingLicense={isLoadingProgram}
+          isErrorLicense={isErrorProgram}
         />
       </div>
 
