@@ -5,11 +5,11 @@ import Table from 'features/Main/Table';
 import { getColumns } from './columns';
 
 const SessionDetailTable = ({
-  data, count, isLoading, sessionId, onClassUpdated,
+  data, count, isLoading, sessionId, onClassUpdated, onShowToast,
 }) => {
   const COLUMNS = useMemo(
-    () => getColumns({ sessionId, onClassUpdated }),
-    [sessionId, onClassUpdated],
+    () => getColumns({ sessionId, onClassUpdated, onShowToast }),
+    [sessionId, onClassUpdated, onShowToast],
   );
 
   return (
@@ -30,6 +30,7 @@ SessionDetailTable.propTypes = {
   isLoading: PropTypes.bool,
   sessionId: PropTypes.string,
   onClassUpdated: PropTypes.func,
+  onShowToast: PropTypes.func,
 };
 
 SessionDetailTable.defaultProps = {
@@ -38,6 +39,7 @@ SessionDetailTable.defaultProps = {
   isLoading: false,
   sessionId: '',
   onClassUpdated: () => {},
+  onShowToast: () => {},
 };
 
 export default SessionDetailTable;

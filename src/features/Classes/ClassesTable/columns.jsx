@@ -22,10 +22,11 @@ import EnrollStudent from 'features/Classes/EnrollStudent';
 import { RequestStatus, modalDeleteText } from 'features/constants';
 
 import { deleteClass, toggleClassVisibility } from 'features/Courses/data/thunks';
-import { fetchLabSummaryLink, supersetUrlClassesDashboard, downloadGradebookCsv } from 'features/Classes/data/thunks';
+import { fetchLabSummaryLink, supersetUrlClassesDashboard } from 'features/Classes/data/thunks';
 import { classesApi } from 'features/Classes/data/classesApi';
+import { useClassActions } from 'features/Classes/hooks';
 
-import { formatUTCDate, setAssignStaffRole, formatInstructorsWithStatus } from 'helpers';
+import { formatUTCDate, formatInstructorsWithStatus } from 'helpers';
 import { resetClassState } from 'features/Courses/data/slice';
 
 const columns = [
@@ -62,16 +63,21 @@ const columns = [
       const [isOpenModal, openModal, closeModal] = useToggle(false);
       const [isOpenEnrollModal, openEnrollModal, closeEnrollModal] = useToggle(false);
       const [deletionClassState, setDeletionState] = useState(initialDeletionClassState);
-      const [isDownloadingGradebook, setIsDownloadingGradebook] = useState(false);
       const [isTogglingVisibility, setIsTogglingVisibility] = useState(false);
       const isTogglingVisibilityRef = useRef(false);
-      const gradebookUrl = getConfig().GRADEBOOK_MICROFRONTEND_URL || getConfig().LMS_BASE_URL;
       const {
         isVisible,
         message,
         showToast,
         hideToast,
       } = useToast();
+      const {
+        handleViewClassContent,
+        handleGradebook,
+        handleSchedule,
+        handleDownloadGradebook,
+        isDownloadingGradebook,
+      } = useClassActions(classId, showToast);
 
       const handleResetDeletion = () => {
         setDeletionState(initialDeletionClassState);
@@ -80,28 +86,6 @@ const columns = [
       const handleOpenDeleteModal = () => {
         dispatch(resetClassState());
         setDeletionState({ isModalOpen: true, isRequestComplete: false });
-      };
-
-      const handleGradebookButton = () => {
-        window.open(`${gradebookUrl}/gradebook/${classId}`, '_blank', 'noopener,noreferrer');
-      };
-
-      const handleScheduleButton = () => {
-        window.open(`${getConfig().LMS_BASE_URL}/courses/${classId}/ccx_coach`, '_blank', 'noopener,noreferrer');
-      };
-
-      const handleDownloadGradebook = async () => {
-        if (isDownloadingGradebook) {
-          return;
-        }
-
-        setIsDownloadingGradebook(true);
-
-        try {
-          await dispatch(downloadGradebookCsv(classId, showToast));
-        } finally {
-          setIsDownloadingGradebook(false);
-        }
       };
 
       const handleDeleteClass = async (rowClassId) => {
@@ -199,7 +183,7 @@ const columns = [
             <Dropdown.Item
               target="_blank"
               rel="noreferrer"
-              onClick={() => setAssignStaffRole(`${getConfig().LEARNING_MICROFRONTEND_URL}/course/${classId}/home`, classId)}
+              onClick={handleViewClassContent}
               className="text-truncate text-decoration-none custom-text-black"
             >
               <i className="fa-regular fa-eye mr-2 mb-1" />
@@ -224,7 +208,7 @@ const columns = [
                 Enroll student
               </Dropdown.Item>
             )}
-            <Dropdown.Item onClick={handleGradebookButton}>
+            <Dropdown.Item onClick={handleGradebook}>
               <i className="fa-regular fa-book mr-2 mb-1" />
               Gradebook
             </Dropdown.Item>
@@ -236,7 +220,7 @@ const columns = [
               <i className="fa-regular fa-download mr-2 mb-1" />
               {isDownloadingGradebook ? 'Downloading gradebook…' : 'Download gradebook'}
             </Dropdown.Item>
-            <Dropdown.Item onClick={handleScheduleButton}>
+            <Dropdown.Item onClick={handleSchedule}>
               <i className="fa-regular fa-calendar mr-2 mb-1" />
               Schedule
             </Dropdown.Item>

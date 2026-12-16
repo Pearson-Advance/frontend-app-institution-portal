@@ -231,6 +231,7 @@ const SessionDetailPage = () => {
             data={sessionClasses.results}
             sessionId={sessionIdDecoded}
             onClassUpdated={refetchClasses}
+            onShowToast={setToastMessage}
           />
         )}
       </div>

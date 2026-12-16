@@ -54,6 +54,20 @@ jest.mock('features/Sessions/AddSessionModal', () => function MockAddSessionModa
   ) : null;
 });
 
+jest.mock('features/Sessions/EnrollStudentModal', () => function MockEnrollStudentModal({
+  isOpen,
+  onClose,
+  sessionId,
+  sessionName,
+}) {
+  return isOpen ? (
+    <div data-testid="mock-enroll-modal">
+      <span>{`Enrolling in ${sessionId}: ${sessionName}`}</span>
+      <button onClick={onClose} type="button">Close Enroll</button>
+    </div>
+  ) : null;
+});
+
 jest.mock('react-paragon-topaz', () => ({
   Badge: ({ children, variant }) => (
     <span data-testid="mock-badge" data-variant={variant}>
@@ -137,15 +151,30 @@ describe('Sessions Table columns', () => {
   });
 
   describe('Actions Column', () => {
-    test('renders dropdown menu and handles "View classes" link', () => {
+    test('renders "Edit session" and "Enroll students" but not "View classes"', () => {
       renderCell('actions', createCellProps());
 
       const dropdownBtn = screen.getByTestId('dropdown-action');
       expect(dropdownBtn).toBeInTheDocument();
       fireEvent.click(dropdownBtn);
 
-      const viewClassesLink = screen.getByText('View classes').closest('a');
-      expect(viewClassesLink).toHaveAttribute('href', `/sessions/${mockRowData.id}`);
+      expect(screen.getByText('Edit session')).toBeInTheDocument();
+      expect(screen.getByText('Enroll students')).toBeInTheDocument();
+      expect(screen.queryByText('View classes')).not.toBeInTheDocument();
+    });
+
+    test('opens the EnrollStudentModal for the row session and closes it', () => {
+      renderCell('actions', createCellProps());
+
+      expect(screen.queryByTestId('mock-enroll-modal')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('dropdown-action'));
+      fireEvent.click(screen.getByText('Enroll students'));
+
+      expect(screen.getByText('Enrolling in session-123: Spring 2026 Cohort')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Close Enroll'));
+      expect(screen.queryByTestId('mock-enroll-modal')).not.toBeInTheDocument();
     });
 
     test('renders "Hide session" when hidden is false, and "Show session" when hidden is true', () => {
