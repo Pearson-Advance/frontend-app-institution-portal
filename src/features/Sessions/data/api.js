@@ -168,7 +168,30 @@ function getFailedRunEnrollments(offeringRunId) {
   );
 }
 
+/**
+ * Lists the run enrollments of a session (offering run), i.e. its roster, unfiltered.
+ * Each row carries `username`, `email`, `fanout_status`, `is_active`, `last_login` and `last_access`.
+ * Paginated with the standard v2 envelope, newest first.
+ */
+function getSessionEnrollments(offeringRunId, page = 1, params = {}) {
+  const apiV2BaseUrl = getConfig().COURSE_OPERATIONS_API_V2_BASE_URL;
+
+  return getAuthenticatedHttpClient().get(
+    `${apiV2BaseUrl}/offering-run-enrollments/`,
+    {
+      params: {
+        offering_run_id: offeringRunId,
+        page,
+        limit: true,
+        page_size: MAX_TABLE_RECORDS,
+        ...params,
+      },
+    },
+  );
+}
+
 export {
+  getSessionEnrollments,
   getFailedRunEnrollments,
   retryRunEnrollment,
   getSessionsByOffering,

@@ -99,6 +99,31 @@ describe('Add class modal', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  test('edits a class without a finalCall callback (session class list)', async () => {
+    const onClose = jest.fn();
+    const { getByText, getByPlaceholderText } = renderWithProviders(
+      <Route
+        path="/courses/:courseId"
+        element={(
+          <AddClass
+            isOpen
+            isEditing
+            onClose={onClose}
+            courseInfo={{ ...courseInfoMocked, classId: 'ccx-v1:XXX+YYY+2023+ccx@1' }}
+          />
+        )}
+      />,
+      { initialEntries: [basePath] },
+    );
+
+    fireEvent.change(getByPlaceholderText('Class name / Title *'), { target: { value: 'New title' } });
+    fireEvent.change(getByPlaceholderText('Start date *'), { target: { value: '2026-12-10' } });
+    fireEvent.click(getByText('Submit'));
+
+    await waitFor(() => expect(handleEditClass).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
   test('edits a class sending JSON without the hidden field', async () => {
     const { getByText, getByPlaceholderText } = renderWithProviders(
       <Route

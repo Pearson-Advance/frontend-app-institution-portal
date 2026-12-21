@@ -6,11 +6,11 @@ import {
 } from '@openedx/paragon';
 import { Button } from 'react-paragon-topaz';
 
-import LinkWithQuery from 'features/Main/LinkWithQuery';
 import AddSessionModal from 'features/Sessions/AddSessionModal';
 import EnrollStudentModal from 'features/Sessions/EnrollStudentModal';
 import FailedEnrollmentsModal from 'features/Sessions/FailedEnrollmentsModal';
 import SessionDetailTable from 'features/Sessions/SessionDetailTable';
+import SessionInfoHeader from 'features/Sessions/SessionInfoHeader';
 
 import {
   useGetSessionDetailQuery,
@@ -20,8 +20,6 @@ import {
 import { useEditSession, useRetrySession } from 'features/Sessions/hooks';
 import { isSessionCreationFailed } from 'features/Sessions/data/utils';
 import { useInstitutionIdQueryParam } from 'hooks';
-
-import { formatUTCDate } from 'helpers';
 
 const SessionDetailPage = () => {
   const navigate = useNavigate();
@@ -106,41 +104,7 @@ const SessionDetailPage = () => {
       >
         {toastMessage}
       </Toast>
-      <div className="d-flex justify-content-between mb-3 flex-column flex-sm-row">
-        <div className="d-flex align-items-center mb-3">
-          <LinkWithQuery to={backLink} className="mr-3 link">
-            <i className="fa-solid fa-arrow-left" />
-          </LinkWithQuery>
-          <div>
-            <h3 className="h2 mb-0 session-title">Session: {sessionInfo.name}</h3>
-            <span className="text-muted small">Program: {sessionInfo.offeringName}</span>
-            <p>
-              {sessionInfo.startDate && (
-              <span className="text-muted small">
-                Start Date: {formatUTCDate(sessionInfo.startDate)}
-              </span>
-              )}
-              {sessionInfo.endDate && (
-              <span className="text-muted small ml-2">
-                End Date: {formatUTCDate(sessionInfo.endDate)}
-              </span>
-              )}
-            </p>
-          </div>
-        </div>
-
-        <div className="card-container d-flex justify-content-around align-items-center">
-          <div className="d-flex flex-column align-items-center">
-            <p className="title">Students enrolled</p>
-            <span className="value">{sessionInfo.studentsEnrolled ?? 0}</span>
-          </div>
-          <div className="separator mx-4" />
-          <div className="d-flex flex-column align-items-center">
-            <p className="title">Number of classes</p>
-            <span className="value">{sessionInfo.classes?.length || 0}</span>
-          </div>
-        </div>
-      </div>
+      <SessionInfoHeader sessionInfo={sessionInfo} backLink={backLink} />
 
       {isSessionCreationFailed(sessionInfo) && (
         <Alert

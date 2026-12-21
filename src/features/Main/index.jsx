@@ -37,6 +37,7 @@ import ProgramsPage from 'features/Programs/ProgramsPage';
 import SessionsPage from 'features/Sessions/SessionsPage';
 import ProgramDetailPage from 'features/Programs/ProgramDetailPage';
 import SessionDetailPage from 'features/Sessions/SessionDetailPage';
+import SessionRosterPage from 'features/Sessions/SessionRosterPage';
 import ProgramCoursesPage from 'features/Programs/ProgramCoursesPage';
 
 import { fetchInstitutionData } from 'features/Main/data/thunks';
@@ -117,7 +118,8 @@ const Main = () => {
       { path: '/sessions', component: SessionsPage },
       { path: '/programs/:programId', component: ProgramDetailPage },
       { path: '/programs/:programId/courses', component: ProgramCoursesPage },
-      { path: '/sessions/:sessionId', component: SessionDetailPage },
+      { path: '/sessions/:sessionId', component: SessionRosterPage },
+      { path: '/sessions/:sessionId/classes', component: SessionDetailPage },
       {
         path: '/sessions/:sessionId/:courseId/:classId',
         component: SessionClassPage,

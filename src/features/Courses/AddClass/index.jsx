@@ -290,11 +290,13 @@ AddClass.propTypes = {
     licenseId: PropTypes.number,
   }).isRequired,
   isEditing: PropTypes.bool,
-  finalCall: PropTypes.func.isRequired,
+  finalCall: PropTypes.func,
 };
 
 AddClass.defaultProps = {
   isEditing: false,
+  // Optional: some callers (e.g. the session class list) refresh their data in `onClose`.
+  finalCall: () => {},
 };
 
 export default AddClass;

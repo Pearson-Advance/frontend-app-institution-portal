@@ -6,6 +6,13 @@ import { renderWithProviders } from 'test-utils';
 import * as sessionsApiModule from 'features/Sessions/data/sessionsApi';
 import { getColumns } from 'features/Sessions/SessionsTable/columns';
 
+const mockNavigate = jest.fn();
+
+jest.mock('react-router-dom', () => ({
+  ...jest.requireActual('react-router-dom'),
+  useNavigate: () => mockNavigate,
+}));
+
 jest.mock('@edx/frontend-platform/logging', () => ({
   logError: jest.fn(),
 }));
@@ -151,7 +158,7 @@ describe('Sessions Table columns', () => {
   });
 
   describe('Actions Column', () => {
-    test('renders "Edit session" and "Enroll students" but not "View classes"', () => {
+    test('renders "Edit session", "Enroll students" and "View classes"', () => {
       renderCell('actions', createCellProps());
 
       const dropdownBtn = screen.getByTestId('dropdown-action');
@@ -160,7 +167,18 @@ describe('Sessions Table columns', () => {
 
       expect(screen.getByText('Edit session')).toBeInTheDocument();
       expect(screen.getByText('Enroll students')).toBeInTheDocument();
-      expect(screen.queryByText('View classes')).not.toBeInTheDocument();
+      expect(screen.getByText('View classes')).toBeInTheDocument();
+    });
+
+    test('"View classes" navigates to the class list of the session', () => {
+      renderCell('actions', createCellProps());
+
+      fireEvent.click(screen.getByTestId('dropdown-action'));
+      fireEvent.click(screen.getByText('View classes'));
+
+      expect(mockNavigate).toHaveBeenCalledWith(
+        expect.stringContaining('/sessions/session-123/classes'),
+      );
     });
 
     test('opens the EnrollStudentModal for the row session and closes it', () => {

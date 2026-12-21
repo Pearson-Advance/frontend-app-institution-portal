@@ -190,3 +190,12 @@ export const buildEnrollmentSummary = (results = []) => {
 
   return parts.join(' ') || 'Successfully enrolled student(s) in the session.';
 };
+
+/**
+ * Path of the page that lists the classes of a session. `programId`, when given, is kept
+ * so the page links back to the program.
+ */
+export const getSessionClassesPath = (sessionId, programId) => {
+  const path = `/sessions/${encodeURIComponent(sessionId)}/classes`;
+  return programId ? `${path}?programId=${encodeURIComponent(programId)}` : path;
+};

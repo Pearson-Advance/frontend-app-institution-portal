@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import React from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   Dropdown,
   useToggle,
@@ -12,6 +12,7 @@ import { logError } from '@edx/frontend-platform/logging';
 import { Badge } from 'react-paragon-topaz';
 
 import { formatUTCDate } from 'helpers';
+import { useInstitutionIdQueryParam } from 'hooks';
 
 import AddSessionModal from 'features/Sessions/AddSessionModal';
 import DeleteModal from 'features/Common/DeleteModal';
@@ -26,7 +27,11 @@ import {
   useGetFailedRunEnrollmentsQuery,
 } from 'features/Sessions/data/sessionsApi';
 import { useEditSession, useRetrySession } from 'features/Sessions/hooks';
-import { extractApiErrorMessage, isSessionCreationFailed } from 'features/Sessions/data/utils';
+import {
+  extractApiErrorMessage,
+  getSessionClassesPath,
+  isSessionCreationFailed,
+} from 'features/Sessions/data/utils';
 
 import 'assets/global.scss';
 
@@ -64,6 +69,11 @@ const SessionRowActions = ({ row, onShowToast = () => {} }) => {
   });
   const { handleRetry, isLoading: isRetrying } = useRetrySession({ sessionId: id, onShowToast });
   const creationFailed = isSessionCreationFailed(row.original);
+  const { programId } = useParams();
+  const navigate = useNavigate();
+  const addQueryParam = useInstitutionIdQueryParam();
+
+  const handleViewClasses = () => navigate(addQueryParam(getSessionClassesPath(id, programId)));
 
   const handleDeleteSession = async (sessionId) => {
     try {
@@ -108,6 +118,10 @@ const SessionRowActions = ({ row, onShowToast = () => {} }) => {
           <Dropdown.Item onClick={openEnrollModal}>
             <i className="fa-solid fa-user-plus mr-2" />
             Enroll student
+          </Dropdown.Item>
+          <Dropdown.Item onClick={handleViewClasses}>
+            <i className="fa-regular fa-chalkboard mr-2 mb-1" />
+            View classes
           </Dropdown.Item>
           <Dropdown.Item onClick={openDeleteModal} className="text-danger">
             <i className="fa-regular fa-trash mr-2 mb-1" />

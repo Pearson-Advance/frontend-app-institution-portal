@@ -7,10 +7,12 @@ import {
   useToggle,
 } from '@openedx/paragon';
 import { MoreHoriz } from '@openedx/paragon/icons';
+import { useNavigate } from 'react-router-dom';
 import { logError } from '@edx/frontend-platform/logging';
 import { Badge } from 'react-paragon-topaz';
 
 import { formatUTCDate } from 'helpers';
+import { useInstitutionIdQueryParam } from 'hooks';
 
 import LinkWithQuery from 'features/Main/LinkWithQuery';
 import DeleteModal from 'features/Common/DeleteModal';
@@ -22,7 +24,11 @@ import {
   useDeleteSessionMutation,
   useUpdateSessionMutation,
 } from 'features/Sessions/data/sessionsApi';
-import { extractApiErrorMessage, isSessionCreationFailed } from 'features/Sessions/data/utils';
+import {
+  extractApiErrorMessage,
+  getSessionClassesPath,
+  isSessionCreationFailed,
+} from 'features/Sessions/data/utils';
 import { useEditSession, useRetrySession } from 'features/Sessions/hooks';
 
 import 'assets/global.scss';
@@ -48,6 +54,10 @@ const SessionActions = ({ row, onShowToast = () => {} }) => {
   });
   const { handleRetry, isLoading: isRetrying } = useRetrySession({ sessionId: id, onShowToast });
   const creationFailed = isSessionCreationFailed(row.original);
+  const navigate = useNavigate();
+  const addQueryParam = useInstitutionIdQueryParam();
+
+  const handleViewClasses = () => navigate(addQueryParam(getSessionClassesPath(id)));
 
   const handleToggleVisibility = async () => {
     const newHiddenState = !hidden;
@@ -108,6 +118,11 @@ const SessionActions = ({ row, onShowToast = () => {} }) => {
           <Dropdown.Item onClick={openEnrollModal}>
             <i className="mr-2 fa-solid fa-user-plus" />
             Enroll students
+          </Dropdown.Item>
+
+          <Dropdown.Item onClick={handleViewClasses}>
+            <i className="mb-1 mr-2 fa-regular fa-chalkboard" />
+            View classes
           </Dropdown.Item>
 
           <Dropdown.Item

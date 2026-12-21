@@ -12,6 +12,7 @@ import {
   applyEnrollmentRetryOutcome,
   ENROLLMENT_RETRY_FAILED_MESSAGE,
   buildEnrollmentSummary,
+  getSessionClassesPath,
 } from 'features/Sessions/data/utils';
 
 describe('Sessions data utils', () => {
@@ -228,5 +229,15 @@ describe('buildEnrollmentSummary', () => {
 
   test('falls back to a generic success message when there are no results', () => {
     expect(buildEnrollmentSummary([])).toBe('Successfully enrolled student(s) in the session.');
+  });
+});
+
+describe('getSessionClassesPath', () => {
+  test('builds the class list path of the session', () => {
+    expect(getSessionClassesPath('run 1')).toBe('/sessions/run%201/classes');
+  });
+
+  test('keeps the program as query param', () => {
+    expect(getSessionClassesPath(8, 'prog/1')).toBe('/sessions/8/classes?programId=prog%2F1');
   });
 });

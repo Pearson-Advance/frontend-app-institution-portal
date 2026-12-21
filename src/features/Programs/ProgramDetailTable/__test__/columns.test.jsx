@@ -9,9 +9,12 @@ jest.mock('@edx/frontend-platform/logging', () => ({
   logError: jest.fn(),
 }));
 
+const mockNavigate = jest.fn();
+
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
   useParams: () => ({ programId: 'program-123' }),
+  useNavigate: () => mockNavigate,
 }));
 
 jest.mock('features/Sessions/AddSessionModal', () => function ({
@@ -360,6 +363,19 @@ describe('ProgramDetailTable Columns Configuration', () => {
     fireEvent.click(closeBtn);
 
     expect(screen.queryByTestId('enroll-student-modal')).not.toBeInTheDocument();
+  });
+
+  test('"View classes" navigates to the class list of the session, keeping the program', () => {
+    const ActionsCell = getActionsCell();
+
+    renderWithProviders(<ActionsCell row={mockRowData} />);
+
+    fireEvent.click(screen.getByTestId('dropdown-action'));
+    fireEvent.click(screen.getByText('View classes'));
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      expect.stringContaining('/sessions/session-2026-spring/classes?programId=program-123'),
+    );
   });
 
   test('handles successful session deletion and reports the success toast', async () => {
