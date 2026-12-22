@@ -23,8 +23,11 @@ const getColumns = ({
   enableVoucherColumn = false,
   onVoucherActionSuccess = () => {},
   variant = 'course',
+  isSessionClass = false,
 } = {}) => {
-  const isSessionVariant = variant === 'session';
+  // Classes of a session (session variant, or a class with an offering run opened from the
+  // regular flow) hide the exam and voucher columns and the unenrollment.
+  const isSessionVariant = variant === 'session' || isSessionClass;
 
   return [
     {
@@ -190,7 +193,7 @@ const getColumns = ({
         return <span>{lastExamDate}</span>;
       },
     },
-    {
+    !isSessionVariant && {
       Header: () => {
         const [show, setShow] = React.useState(false);
         const target = React.useRef(null);

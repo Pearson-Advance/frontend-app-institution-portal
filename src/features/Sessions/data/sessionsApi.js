@@ -9,6 +9,7 @@ import {
   enrollStudentToSession,
   retryRunEnrollment,
   getFailedRunEnrollments,
+  getSessionEnrollments,
   getSessionsByOffering,
   getSessionDetail,
   getSessionClasses,
@@ -34,7 +35,10 @@ const invalidateProgramData = async (dispatch, queryFulfilled) => {
 export const sessionsApi = createApi({
   reducerPath: 'sessionsApi',
   baseQuery: fakeBaseQuery(),
-  tagTypes: ['Sessions', 'SessionsOptions', 'SessionDetail', 'SessionClasses', 'FailedRunEnrollments'],
+  tagTypes: [
+    'Sessions', 'SessionsOptions', 'SessionDetail', 'SessionClasses', 'FailedRunEnrollments',
+    'SessionEnrollments',
+  ],
   endpoints: (builder) => ({
     getSessionsList: builder.query({
       async queryFn({ institutionId, page = initialPage, params = {} }) {
@@ -144,6 +148,30 @@ export const sessionsApi = createApi({
         }
       },
       providesTags: ['FailedRunEnrollments'],
+    }),
+    getSessionEnrollments: builder.query({
+      async queryFn({ offeringRunId, page = initialPage, params = {} }) {
+        try {
+          const response = camelCaseObject(
+            await getSessionEnrollments(offeringRunId, page, params),
+          );
+
+          return {
+            data: {
+              ...response.data,
+              results: response.data?.results || [],
+            },
+          };
+        } catch (error) {
+          return {
+            error: {
+              status: error?.response?.status,
+              message: error?.message,
+            },
+          };
+        }
+      },
+      providesTags: ['SessionEnrollments'],
     }),
     addSession: builder.mutation({
       async queryFn(body) {
@@ -259,6 +287,7 @@ export const sessionsApi = createApi({
       },
       invalidatesTags: [
         'Sessions', 'SessionDetail', 'SessionsOptions', 'SessionClasses', 'FailedRunEnrollments',
+        'SessionEnrollments',
       ],
     }),
     retryRunEnrollment: builder.mutation({
@@ -286,7 +315,9 @@ export const sessionsApi = createApi({
       },
       // Also invalidated on error: a 400 (e.g. already completed or unenrolled) means the
       // cached list of failed enrollments is stale.
-      invalidatesTags: ['Sessions', 'SessionDetail', 'SessionClasses', 'FailedRunEnrollments'],
+      invalidatesTags: [
+        'Sessions', 'SessionDetail', 'SessionClasses', 'FailedRunEnrollments', 'SessionEnrollments',
+      ],
     }),
   }),
 });
@@ -303,4 +334,5 @@ export const {
   useGetSessionDetailQuery,
   useGetSessionClassesQuery,
   useGetFailedRunEnrollmentsQuery,
+  useGetSessionEnrollmentsQuery,
 } = sessionsApi;

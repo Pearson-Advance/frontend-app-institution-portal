@@ -463,18 +463,70 @@ describe('Voucher Status column', () => {
 });
 
 describe('getColumns session variant', () => {
-  test('omits Voucher Status, Exam Ready and Last exam date columns', () => {
+  test('omits Voucher Status, Exam Ready, Last exam date and Epp days left columns', () => {
     const columns = getColumns({ enableVoucherColumn: true, variant: 'session' });
     const headers = columns.map((col) => col.Header);
+    const accessors = columns.map((col) => col.accessor);
 
-    expect(columns).toHaveLength(8);
+    expect(columns).toHaveLength(7);
     expect(headers).not.toContain('Voucher Status');
     expect(headers).not.toContain('Exam Ready');
     expect(headers).not.toContain('Last exam date');
+    expect(accessors).not.toContain('examReady.eppDaysLeft');
+  });
+
+  test('a class of a session opened from the regular flow omits the same columns', () => {
+    const columns = getColumns({ enableVoucherColumn: true, isSessionClass: true });
+    const accessors = columns.map((col) => col.accessor);
+
+    expect(columns).toHaveLength(7);
+    expect(accessors).not.toContain('voucherInfo');
+    expect(accessors).not.toContain('examReady');
+    expect(accessors).not.toContain('examReady.lastExamDate');
+    expect(accessors).not.toContain('examReady.eppDaysLeft');
+  });
+
+  test('a class that is not part of a session keeps every column', () => {
+    const accessors = getColumns({ enableVoucherColumn: true }).map((col) => col.accessor);
+
+    expect(accessors).toEqual(expect.arrayContaining([
+      'voucherInfo', 'examReady', 'examReady.lastExamDate', 'examReady.eppDaysLeft',
+    ]));
   });
 
   test('does NOT render Delete Enrollment action for a student row', () => {
     const columns = getColumns({ variant: 'session' });
+
+    const ActionColumn = () => columns[0].Cell({
+      row: {
+        values: { classId: 'CCX1' },
+        original: {
+          classId: 'CCX1',
+          userId: '1',
+          learnerEmail: 'testuser@example.com',
+          courseId: 'course-v1:demo+demo1+2020',
+          status: 'Active',
+        },
+      },
+    });
+
+    const component = renderWithProviders(
+      <ActionColumn />,
+      {
+        preloadedState: {
+          main: { selectedInstitution: { id: 1 } },
+          students: { table: { data: [] } },
+        },
+      },
+    );
+
+    fireEvent.click(component.getByTestId('droprown-action'));
+
+    expect(component.queryByText('Delete Enrollment')).not.toBeInTheDocument();
+  });
+
+  test('does NOT render Delete Enrollment for a class of a session in the regular flow', () => {
+    const columns = getColumns({ isSessionClass: true });
 
     const ActionColumn = () => columns[0].Cell({
       row: {

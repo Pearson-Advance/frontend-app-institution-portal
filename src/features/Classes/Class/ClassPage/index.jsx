@@ -97,6 +97,7 @@ const ClassPage = ({ variant }) => {
     .find((classElement) => classElement?.classId === classIdDecoded) || defaultClassInfo;
 
   const displayVoucherOptions = classInfo.examSeriesCode;
+  const isSessionClass = Boolean(classInfo.offeringRunId);
 
   /*
     TODO: Currently, it is not allowed to assign a voucher with the same exam_series_code
@@ -222,8 +223,9 @@ const ClassPage = ({ variant }) => {
       enableVoucherColumn,
       onVoucherActionSuccess: refreshStudentsList,
       variant,
+      isSessionClass,
     })
-  ), [displayVoucherOptions, enableVoucherColumn, refreshStudentsList, variant]);
+  ), [displayVoucherOptions, enableVoucherColumn, refreshStudentsList, variant, isSessionClass]);
 
   useEffect(() => {
     let isMounted = true;

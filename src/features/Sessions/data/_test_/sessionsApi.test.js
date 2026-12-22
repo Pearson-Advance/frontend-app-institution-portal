@@ -446,3 +446,75 @@ describe('sessionsApi getFailedRunEnrollments', () => {
     await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(2));
   });
 });
+
+describe('sessionsApi getSessionEnrollments', () => {
+  const httpGet = jest.fn();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getConfig.mockReturnValue({ COURSE_OPERATIONS_API_V2_BASE_URL: 'http://api/v2' });
+    getAuthenticatedHttpClient.mockReturnValue({ get: httpGet });
+  });
+
+  test('requests the enrollments of the session, paginated and unfiltered', async () => {
+    httpGet.mockResolvedValue({
+      data: {
+        count: 1,
+        num_pages: 1,
+        current_page: 1,
+        results: [{
+          id: 41, offering_run_id: 8, username: 'jdoe', email: 'jdoe@example.com', fanout_status: 'completed',
+        }],
+      },
+    });
+    const { store } = setupStore();
+
+    const result = await store.dispatch(
+      sessionsApi.endpoints.getSessionEnrollments.initiate({ offeringRunId: 8, page: 2 }),
+    );
+
+    expect(httpGet).toHaveBeenCalledWith('http://api/v2/offering-run-enrollments/', {
+      params: {
+        offering_run_id: 8, page: 2, limit: true, page_size: 200,
+      },
+    });
+    expect(result.data).toEqual({
+      count: 1,
+      numPages: 1,
+      currentPage: 1,
+      results: [{
+        id: 41, offeringRunId: 8, username: 'jdoe', email: 'jdoe@example.com', fanoutStatus: 'completed',
+      }],
+    });
+  });
+
+  test('returns the error status when the request fails', async () => {
+    httpGet.mockRejectedValue({ response: { status: 403 }, message: 'Forbidden' });
+    const { store } = setupStore();
+
+    const result = await store.dispatch(
+      sessionsApi.endpoints.getSessionEnrollments.initiate({ offeringRunId: 8 }),
+    );
+
+    expect(result.error).toEqual({ status: 403, message: 'Forbidden' });
+  });
+
+  test('refetches the roster after enrolling students', async () => {
+    httpGet.mockResolvedValue({ data: { results: [], count: 0 } });
+    enrollStudentToSession.mockResolvedValue({ data: {} });
+    const { store } = setupStore();
+
+    const subscription = store.dispatch(
+      sessionsApi.endpoints.getSessionEnrollments.initiate({ offeringRunId: 8 }),
+    );
+    await subscription;
+    expect(httpGet).toHaveBeenCalledTimes(1);
+
+    await store.dispatch(sessionsApi.endpoints.enrollStudentInSession.initiate({
+      offeringRunId: 8, data: { identifiers: ['jdoe'] },
+    }));
+
+    await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(2));
+    subscription.unsubscribe();
+  });
+});
