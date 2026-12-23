@@ -88,18 +88,22 @@ describe('ProgramCoursesTable columns definition', () => {
   });
 
   describe('Column set', () => {
-    test('only shows the sequence, course name and actions columns by default', () => {
-      expect(getColumns().map((col) => col.accessor)).toEqual(['actions', 'sequence', 'courseName']);
+    test('shows only Actions, Course Name and Sequence # in that order by default', () => {
+      expect(getColumns().map((col) => col.accessor)).toEqual(['actions', 'courseName', 'sequence']);
     });
 
     test('adds the metric columns when showMetrics is enabled', () => {
       expect(getColumns({ showMetrics: true }).map((col) => col.accessor)).toEqual([
-        'actions', 'sequence', 'courseName', 'sessionsCount', 'classesWithoutInstructor', 'studentsEnrolled',
+        'actions', 'courseName', 'sequence', 'sessionsCount', 'classesWithoutInstructor', 'studentsEnrolled',
       ]);
     });
   });
 
   describe('Sequence column', () => {
+    test('uses "Sequence #" as the column header', () => {
+      expect(getColumn('sequence', false).Header).toBe('Sequence #');
+    });
+
     test('renders the course sequence, or "-" when missing', () => {
       const sequenceCol = getColumn('sequence', false);
 
