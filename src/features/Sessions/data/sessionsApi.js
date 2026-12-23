@@ -8,6 +8,7 @@ import {
   retrySessionCreation,
   enrollStudentToSession,
   retryRunEnrollment,
+  unenrollRunEnrollment,
   getFailedRunEnrollments,
   getSessionEnrollments,
   getSessionsByOffering,
@@ -18,6 +19,11 @@ import {
 import { studentsApi } from 'features/Students/data/studentsApi';
 import { programsApi } from 'features/Programs/data/programsApi';
 import { initialPage } from 'features/constants';
+
+// 409 code returned when a learner launched a lab in a class: nothing changed on the backend.
+export const UNENROLL_CONFLICT_CODE = 'unenroll_offering_run_conflict';
+// 409 code returned when a class was blocked mid-way: the partial unenrollment is saved.
+export const UNENROLL_INCOMPLETE_CODE = 'unenroll_offering_run_incomplete';
 
 // Session changes affect program data in another API slice (e.g. the sessions count
 // in the program detail card and the programs list), so it is refreshed on success.
@@ -319,6 +325,40 @@ export const sessionsApi = createApi({
         'Sessions', 'SessionDetail', 'SessionClasses', 'FailedRunEnrollments', 'SessionEnrollments',
       ],
     }),
+    unenrollRunEnrollment: builder.mutation({
+      async queryFn(runEnrollmentId) {
+        try {
+          const response = await unenrollRunEnrollment(runEnrollmentId);
+          return { data: camelCaseObject(response.data) };
+        } catch (error) {
+          // Error data is camelCased so the UI can read `classesWithLaunchedLabs`
+          // (`classId`, `className`, `courseName`, `studentName`, `studentEmail`, `labType`)
+          // and `runEnrollment` directly.
+          return {
+            error: {
+              status: error?.response?.status,
+              data: camelCaseObject(error?.response?.data),
+              message: error?.message,
+            },
+          };
+        }
+      },
+      async onQueryStarted(_runEnrollmentId, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(studentsApi.util.invalidateTags(['StudentsClass']));
+        } catch ({ error }) {
+          // A partial unenrollment is saved, so the learner's classes changed.
+          if (error?.status === 409 && error?.data?.code === UNENROLL_INCOMPLETE_CODE) {
+            dispatch(studentsApi.util.invalidateTags(['StudentsClass']));
+          }
+        }
+      },
+      // Also invalidated on error: a partial result (409 incomplete) is saved on the backend.
+      invalidatesTags: [
+        'Sessions', 'SessionDetail', 'SessionClasses', 'FailedRunEnrollments', 'SessionEnrollments',
+      ],
+    }),
   }),
 });
 
@@ -331,6 +371,7 @@ export const {
   useRetrySessionMutation,
   useEnrollStudentInSessionMutation,
   useRetryRunEnrollmentMutation,
+  useUnenrollRunEnrollmentMutation,
   useGetSessionDetailQuery,
   useGetSessionClassesQuery,
   useGetFailedRunEnrollmentsQuery,

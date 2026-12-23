@@ -21,8 +21,8 @@ const enrollment = {
   lastAccess: '2026-08-14T20:00:56Z',
 };
 
-const renderCell = (accessor, original = enrollment) => {
-  const column = getColumns().find((col) => col.accessor === accessor);
+const renderCell = (accessor, original = enrollment, options = {}) => {
+  const column = getColumns(options).find((col) => col.accessor === accessor);
   const { Cell } = column;
   const row = { original, values: { [accessor]: original[accessor] } };
   return render(<Cell row={row} />);
@@ -84,13 +84,24 @@ describe('SessionRosterTable columns', () => {
     expect(screen.getByText('other')).toBeInTheDocument();
   });
 
-  test('shows a disabled "Unenroll student" action', () => {
-    renderCell('id');
+  test('"Unenroll student" calls onUnenroll with the enrollment', () => {
+    const onUnenroll = jest.fn();
+    renderCell('id', enrollment, { onUnenroll });
+
+    fireEvent.click(screen.getByTestId('dropdown-action'));
+    const unenroll = screen.getByTestId('unenroll-student');
+    expect(unenroll).toHaveTextContent('Unenroll student');
+    expect(unenroll).not.toHaveAttribute('aria-disabled', 'true');
+
+    fireEvent.click(unenroll);
+    expect(onUnenroll).toHaveBeenCalledWith(enrollment);
+  });
+
+  test('disables "Unenroll student" for an unenrolled learner', () => {
+    renderCell('id', { ...enrollment, isActive: false });
 
     fireEvent.click(screen.getByTestId('dropdown-action'));
 
-    const unenroll = screen.getByTestId('unenroll-student');
-    expect(unenroll).toHaveTextContent('Unenroll student');
-    expect(unenroll).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('unenroll-student')).toHaveAttribute('aria-disabled', 'true');
   });
 });

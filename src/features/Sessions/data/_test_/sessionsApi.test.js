@@ -12,6 +12,7 @@ import {
   handleDeleteSession,
   retrySessionCreation,
   retryRunEnrollment,
+  unenrollRunEnrollment,
   getSessionClasses,
 } from 'features/Sessions/data/api';
 
@@ -23,6 +24,7 @@ jest.mock('features/Sessions/data/api', () => ({
   handleDeleteSession: jest.fn(),
   retrySessionCreation: jest.fn(),
   retryRunEnrollment: jest.fn(),
+  unenrollRunEnrollment: jest.fn(),
 }));
 
 jest.mock('@edx/frontend-platform/auth', () => ({
@@ -388,6 +390,108 @@ describe('retryRunEnrollment api', () => {
   });
 });
 
+describe('unenrollRunEnrollment api', () => {
+  test('posts to the run enrollment unenroll endpoint without a body', async () => {
+    const { unenrollRunEnrollment: realUnenroll } = jest.requireActual('features/Sessions/data/api');
+    const httpPost = jest.fn().mockResolvedValue({ data: {} });
+    getConfig.mockReturnValue({ COURSE_OPERATIONS_API_V2_BASE_URL: 'http://api/v2' });
+    getAuthenticatedHttpClient.mockReturnValue({ post: httpPost });
+
+    await realUnenroll(502);
+
+    expect(httpPost).toHaveBeenCalledWith('http://api/v2/offering-run-enrollments/502/unenroll/');
+  });
+});
+
+describe('sessionsApi unenrollRunEnrollment', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('unenrolls the learner, returns the enrollment camelCased and invalidates StudentsClass', async () => {
+    unenrollRunEnrollment.mockResolvedValue({
+      data: {
+        id: 502, offering_run_id: 42, is_active: false, fanout_status: 'completed',
+      },
+    });
+    const { store, studentsClassInvalidations } = setupStore();
+
+    const result = await store.dispatch(sessionsApi.endpoints.unenrollRunEnrollment.initiate(502));
+
+    expect(unenrollRunEnrollment).toHaveBeenCalledWith(502);
+    expect(result.data).toEqual({
+      id: 502, offeringRunId: 42, isActive: false, fanoutStatus: 'completed',
+    });
+    expect(studentsClassInvalidations()).toHaveLength(1);
+  });
+
+  test('returns the camelCased classes with launched labs on a conflict and does not invalidate StudentsClass', async () => {
+    unenrollRunEnrollment.mockRejectedValue({
+      message: 'Request failed',
+      response: {
+        status: 409,
+        data: {
+          detail: 'The learner launched a lab.',
+          code: 'unenroll_offering_run_conflict',
+          classes_with_launched_labs: [{
+            class_id: 'ccx-v1:1',
+            class_name: 'Class A',
+            course_name: 'Course A',
+            student_name: 'Luis',
+            student_email: 'luis@example.com',
+            lab_type: 'LTI',
+          }],
+        },
+      },
+    });
+    const { store, studentsClassInvalidations } = setupStore();
+
+    const result = await store.dispatch(sessionsApi.endpoints.unenrollRunEnrollment.initiate(502));
+
+    expect(result.error).toEqual({
+      status: 409,
+      message: 'Request failed',
+      data: {
+        detail: 'The learner launched a lab.',
+        code: 'unenroll_offering_run_conflict',
+        classesWithLaunchedLabs: [{
+          classId: 'ccx-v1:1',
+          className: 'Class A',
+          courseName: 'Course A',
+          studentName: 'Luis',
+          studentEmail: 'luis@example.com',
+          labType: 'LTI',
+        }],
+      },
+    });
+    expect(studentsClassInvalidations()).toHaveLength(0);
+  });
+
+  test('invalidates StudentsClass when the unenrollment is incomplete', async () => {
+    unenrollRunEnrollment.mockRejectedValue({
+      message: 'Request failed',
+      response: {
+        status: 409,
+        data: {
+          detail: 'A class blocked the unenrollment.',
+          code: 'unenroll_offering_run_incomplete',
+          run_enrollment: { id: 502, fanout_status: 'failed' },
+        },
+      },
+    });
+    const { store, studentsClassInvalidations } = setupStore();
+
+    const result = await store.dispatch(sessionsApi.endpoints.unenrollRunEnrollment.initiate(502));
+
+    expect(result.error.data).toEqual({
+      detail: 'A class blocked the unenrollment.',
+      code: 'unenroll_offering_run_incomplete',
+      runEnrollment: { id: 502, fanoutStatus: 'failed' },
+    });
+    expect(studentsClassInvalidations()).toHaveLength(1);
+  });
+});
+
 describe('sessionsApi getFailedRunEnrollments', () => {
   const httpGet = jest.fn();
 
@@ -456,7 +560,7 @@ describe('sessionsApi getSessionEnrollments', () => {
     getAuthenticatedHttpClient.mockReturnValue({ get: httpGet });
   });
 
-  test('requests the enrollments of the session, paginated and unfiltered', async () => {
+  test('requests the active enrollments of the session, paginated', async () => {
     httpGet.mockResolvedValue({
       data: {
         count: 1,
@@ -475,7 +579,7 @@ describe('sessionsApi getSessionEnrollments', () => {
 
     expect(httpGet).toHaveBeenCalledWith('http://api/v2/offering-run-enrollments/', {
       params: {
-        offering_run_id: 8, page: 2, limit: true, page_size: 200,
+        offering_run_id: 8, page: 2, limit: true, page_size: 200, is_active: true,
       },
     });
     expect(result.data).toEqual({
