@@ -148,6 +148,27 @@ function retryRunEnrollment(runEnrollmentId) {
 }
 
 /**
+ * Unenrolls a learner from every class (CCX) of a session (offering run), keeping the session.
+ * Responds:
+ * - 200 with the run enrollment (`is_active=false`, `fanout_status=completed`).
+ * - 404 if the enrollment does not exist, the session is deleted or the user cannot administer it.
+ * - 409 `unenroll_offering_run_conflict` if the learner launched a lab (LTI or Skillable) in a
+ *   class; nothing changes. The body lists `classes_with_launched_labs`.
+ * - 409 `unenroll_offering_run_incomplete` if a class was blocked mid-way; the partial result is
+ *   saved and the body carries `run_enrollment` with `fanout_status=failed`.
+ * In both 409 cases the blocking classes must be cleared and this endpoint called again
+ * (not `retryRunEnrollment`, which only re-runs the enrollment).
+ * No body is sent: `allow_lab_unenroll` is rejected with 400.
+ */
+function unenrollRunEnrollment(runEnrollmentId) {
+  const apiV2BaseUrl = getConfig().COURSE_OPERATIONS_API_V2_BASE_URL;
+
+  return getAuthenticatedHttpClient().post(
+    `${apiV2BaseUrl}/offering-run-enrollments/${encodeURIComponent(runEnrollmentId)}/unenroll/`,
+  );
+}
+
+/**
  * Lists the enrollments of a session (offering run) whose fanout failed and that are still
  * active, i.e. the ones that can be resumed with `retryRunEnrollment`. Each row carries the
  * learner's `username` and `email`. Unpaginated (`limit=false`).
@@ -169,7 +190,8 @@ function getFailedRunEnrollments(offeringRunId) {
 }
 
 /**
- * Lists the run enrollments of a session (offering run), i.e. its roster, unfiltered.
+ * Lists the active run enrollments of a session (offering run), i.e. its roster. Unenrolled
+ * learners (`is_active=false`) are left out; pass `params.is_active` to override it.
  * Each row carries `username`, `email`, `fanout_status`, `is_active`, `last_login` and `last_access`.
  * Paginated with the standard v2 envelope, newest first.
  */
@@ -184,6 +206,7 @@ function getSessionEnrollments(offeringRunId, page = 1, params = {}) {
         page,
         limit: true,
         page_size: MAX_TABLE_RECORDS,
+        is_active: true,
         ...params,
       },
     },
@@ -194,6 +217,7 @@ export {
   getSessionEnrollments,
   getFailedRunEnrollments,
   retryRunEnrollment,
+  unenrollRunEnrollment,
   getSessionsByOffering,
   handleNewSession,
   handleUpdateSession,

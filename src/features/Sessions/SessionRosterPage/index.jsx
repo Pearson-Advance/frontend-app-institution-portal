@@ -12,6 +12,7 @@ import AddSessionModal from 'features/Sessions/AddSessionModal';
 import DeleteModal from 'features/Common/DeleteModal';
 import EnrollStudentModal from 'features/Sessions/EnrollStudentModal';
 import FailedEnrollmentsModal from 'features/Sessions/FailedEnrollmentsModal';
+import UnenrollStudentModal from 'features/Sessions/UnenrollStudentModal';
 import SessionInfoHeader from 'features/Sessions/SessionInfoHeader';
 import SessionRosterTable from 'features/Sessions/SessionRosterTable';
 
@@ -51,6 +52,7 @@ const SessionRosterPage = () => {
   const [isOpenFailedModal, openFailedModal, closeFailedModal] = useToggle(false);
   const [isOpenDeleteModal, openDeleteModal, closeDeleteModal] = useToggle(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [enrollmentToUnenroll, setEnrollmentToUnenroll] = useState(null);
 
   const [deleteSession, { isLoading: isDeleting }] = useDeleteSessionMutation();
 
@@ -229,6 +231,13 @@ const SessionRosterPage = () => {
           sessionName={sessionInfo.name}
           onShowToast={setToastMessage}
         />
+        <UnenrollStudentModal
+          isOpen={!!enrollmentToUnenroll}
+          onClose={() => setEnrollmentToUnenroll(null)}
+          enrollment={enrollmentToUnenroll}
+          sessionName={sessionInfo.name}
+          onShowToast={setToastMessage}
+        />
         <DeleteModal
           isLoading={isDeleting}
           isOpen={isOpenDeleteModal}
@@ -253,6 +262,7 @@ const SessionRosterPage = () => {
               isLoading={isLoadingEnrollments}
               count={enrollments.count}
               data={enrollments.results}
+              onUnenroll={setEnrollmentToUnenroll}
             />
             {enrollments.numPages > 1 && (
               <Pagination

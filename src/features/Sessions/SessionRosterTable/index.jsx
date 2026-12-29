@@ -4,8 +4,10 @@ import Table from 'features/Main/Table';
 
 import { getColumns } from './columns';
 
-const SessionRosterTable = ({ data, count, isLoading }) => {
-  const COLUMNS = useMemo(() => getColumns(), []);
+const SessionRosterTable = ({
+  data, count, isLoading, onUnenroll,
+}) => {
+  const COLUMNS = useMemo(() => getColumns({ onUnenroll }), [onUnenroll]);
 
   return (
     <Table
@@ -23,12 +25,14 @@ SessionRosterTable.propTypes = {
   data: PropTypes.arrayOf(PropTypes.shape({})),
   count: PropTypes.number,
   isLoading: PropTypes.bool,
+  onUnenroll: PropTypes.func,
 };
 
 SessionRosterTable.defaultProps = {
   data: [],
   count: 0,
   isLoading: false,
+  onUnenroll: () => {},
 };
 
 export default SessionRosterTable;

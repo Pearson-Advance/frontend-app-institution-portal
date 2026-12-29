@@ -25,7 +25,7 @@ export const UNENROLLED_BADGE = { label: 'Unenrolled', variant: 'light' };
 
 const formatDate = (date) => (date ? formatUTCDate(date, 'MM/dd/yy') : '--');
 
-const EnrollmentActions = ({ row }) => (
+const EnrollmentActions = ({ row, onUnenroll }) => (
   <Dropdown className="dropdowntpz">
     <Dropdown.Toggle
       id={`dropdown-enrollment-${row.original.id}`}
@@ -37,8 +37,13 @@ const EnrollmentActions = ({ row }) => (
       alt="menu for actions"
     />
     <Dropdown.Menu popperConfig={{ strategy: 'fixed' }}>
-      {/* The backend does not expose the session unenrollment yet. */}
-      <Dropdown.Item className="text-danger" disabled data-testid="unenroll-student">
+      <Dropdown.Item
+        className="text-danger"
+        // An unenrolled learner (`is_active=false`) has nothing left to unenroll.
+        disabled={row.original.isActive === false}
+        onClick={() => onUnenroll(row.original)}
+        data-testid="unenroll-student"
+      >
         <i className="fa-regular fa-trash mr-2 mb-1" />
         Unenroll student
       </Dropdown.Item>
@@ -46,13 +51,13 @@ const EnrollmentActions = ({ row }) => (
   </Dropdown>
 );
 
-const getColumns = () => [
+const getColumns = ({ onUnenroll = () => {} } = {}) => [
   {
     Header: '',
     accessor: 'id',
     cellClassName: 'dropdownColumn',
     disableSortBy: true,
-    Cell: ({ row }) => <EnrollmentActions row={row} />,
+    Cell: ({ row }) => <EnrollmentActions row={row} onUnenroll={onUnenroll} />,
   },
   {
     Header: 'Student',

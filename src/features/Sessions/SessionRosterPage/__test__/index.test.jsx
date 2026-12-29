@@ -97,6 +97,17 @@ jest.mock('features/Sessions/FailedEnrollmentsModal', () => function MockFailedE
   return isOpen ? <div data-testid="failed-enrollments-modal" /> : null;
 });
 
+jest.mock('features/Sessions/UnenrollStudentModal', () => function MockUnenrollStudentModal({
+  isOpen, enrollment, onClose,
+}) {
+  return isOpen ? (
+    <div data-testid="unenroll-student-modal">
+      <span>Unenroll {enrollment.username}</span>
+      <button onClick={onClose} type="button">Close Unenroll Modal</button>
+    </div>
+  ) : null;
+});
+
 jest.mock('features/Common/DeleteModal', () => function MockDeleteModal({ isOpen, handleDelete }) {
   return isOpen ? (
     <div data-testid="delete-modal">
@@ -105,9 +116,12 @@ jest.mock('features/Common/DeleteModal', () => function MockDeleteModal({ isOpen
   ) : null;
 });
 
-jest.mock('features/Sessions/SessionRosterTable', () => function MockSessionRosterTable({ data, count, isLoading }) {
+jest.mock('features/Sessions/SessionRosterTable', () => function MockSessionRosterTable({
+  data, count, isLoading, onUnenroll,
+}) {
   return (
     <div data-testid="session-roster-table">
+      <button type="button" onClick={() => onUnenroll(data[0])}>Unenroll first</button>
       <span data-testid="table-loading">{String(isLoading)}</span>
       <span data-testid="table-count">{count}</span>
       <span data-testid="table-items-length">{data.length}</span>
@@ -310,6 +324,17 @@ describe('SessionRosterPage', () => {
     expect(screen.getByTestId('session-failed-enrollments-alert')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Retry enrollments'));
     expect(screen.getByTestId('failed-enrollments-modal')).toBeInTheDocument();
+  });
+
+  test('"Unenroll student" opens the unenroll modal for that enrollment', () => {
+    render(<SessionRosterPage />);
+
+    expect(screen.queryByTestId('unenroll-student-modal')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Unenroll first'));
+    expect(screen.getByText('Unenroll jdoe')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Close Unenroll Modal'));
+    expect(screen.queryByTestId('unenroll-student-modal')).not.toBeInTheDocument();
   });
 
   test('redirects to programs when the institution changes', () => {
