@@ -52,11 +52,6 @@ const baseColumns = [
     },
   },
   {
-    Header: '#',
-    accessor: 'sequence',
-    Cell: ({ row }) => <span>{row.original.sequence ?? '-'}</span>,
-  },
-  {
     Header: 'Course Name',
     accessor: 'courseName',
     Cell: ({ row }) => {
@@ -72,6 +67,11 @@ const baseColumns = [
         </LinkWithQuery>
       );
     },
+  },
+  {
+    Header: 'Sequence #',
+    accessor: 'sequence',
+    Cell: ({ row }) => <span>{row.original.sequence ?? '-'}</span>,
   },
 ];
 
