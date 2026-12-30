@@ -13,7 +13,11 @@ import {
 import { MoreVert } from '@openedx/paragon/icons';
 import { logError } from '@edx/frontend-platform/logging';
 
-import { useInstitutionIdQueryParam, useToast } from 'hooks';
+import {
+  useClassInsightsAccess,
+  useInstitutionIdQueryParam,
+  useToast,
+} from 'hooks';
 import { RequestStatus, modalDeleteText } from 'features/constants';
 
 import AddClass from 'features/Courses/AddClass';
@@ -82,6 +86,13 @@ const Actions = ({ previousPage, variant }) => {
   }
 
   const addQueryParam = useInstitutionIdQueryParam();
+  const { hasAccess: hasClassInsightsAccess } = useClassInsightsAccess();
+
+  const handleClassInsights = () => {
+    navigate(addQueryParam(
+      `/courses/${encodeURIComponent(courseIdDecoded)}/${encodeURIComponent(classIdDecoded)}/insights`,
+    ));
+  };
 
   const handleEnrollStudentModal = () => setIsEnrollModalOpen(!isEnrollModalOpen);
 
@@ -159,6 +170,15 @@ const Actions = ({ previousPage, variant }) => {
       >
         {message}
       </Toast>
+      {hasClassInsightsAccess && (
+      <Button
+        onClick={handleClassInsights}
+        variant="outline-primary"
+        className="text-decoration-none mr-3"
+      >
+        Class Insights
+      </Button>
+      )}
       {canEnrollStudents && (
       <Button
         onClick={handleEnrollStudentModal}

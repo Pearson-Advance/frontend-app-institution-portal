@@ -6,6 +6,19 @@ import { renderWithProviders } from 'test-utils';
 import Actions from 'features/Classes/Class/ClassPage/Actions';
 import { useGetClassesByCourseQuery } from 'features/Classes/data/classesApi';
 import * as coursesThunks from 'features/Courses/data/thunks';
+import { useClassInsightsAccess } from 'hooks';
+
+const mockNavigate = jest.fn();
+
+jest.mock('react-router-dom', () => ({
+  ...jest.requireActual('react-router-dom'),
+  useNavigate: () => mockNavigate,
+}));
+
+jest.mock('hooks', () => ({
+  ...jest.requireActual('hooks'),
+  useClassInsightsAccess: jest.fn(() => ({ hasAccess: false, isLoading: false })),
+}));
 
 jest.mock('@edx/frontend-platform', () => ({
   ...jest.requireActual('@edx/frontend-platform'),
@@ -32,6 +45,11 @@ jest.mock('features/Courses/data/thunks', () => ({
 
 jest.mock('react-paragon-topaz', () => ({
   Button: ({ children, ...props }) => <button type="button" {...props}>{children}</button>,
+  USER_ROLES: {
+    GLOBAL_STAFF: 'GLOBAL_STAFF',
+    INSTITUTION_ADMIN: 'INSTITUTION_ADMIN',
+  },
+  getUserRoles: jest.fn(() => ['INSTITUTION_ADMIN']),
 }));
 
 jest.mock('features/Courses/AddClass', () => function MockAddClass() {
@@ -209,5 +227,37 @@ describe('Class Details Actions - session classes', () => {
     expect(queryByText('Invite students to enroll')).not.toBeInTheDocument();
     expect(queryByTestId('enroll-student')).not.toBeInTheDocument();
     expect(getByText('Hide class')).toBeInTheDocument();
+  });
+});
+
+describe('Class Details Actions - Class Insights entry point', () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('hides Class Insights button when access is denied', () => {
+    useClassInsightsAccess.mockReturnValue({ hasAccess: false, isLoading: false });
+    useGetClassesByCourseQuery.mockReturnValue({
+      data: [{ classId, className: 'Test class', hidden: false }],
+    });
+
+    const { queryByText } = renderActions();
+    expect(queryByText('Class Insights')).not.toBeInTheDocument();
+  });
+
+  test('shows Class Insights button for session classes too and preserves institutionId', () => {
+    useClassInsightsAccess.mockReturnValue({ hasAccess: true, isLoading: false });
+    useGetClassesByCourseQuery.mockReturnValue({
+      data: [{
+        classId, className: 'Test class', hidden: false, offeringRunId: 42,
+      }],
+    });
+
+    const { getByText } = renderActions();
+    fireEvent.click(getByText('Class Insights'));
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      `/courses/${encodeURIComponent(courseId)}/${encodeURIComponent(classId)}/insights?institutionId=1`,
+    );
   });
 });

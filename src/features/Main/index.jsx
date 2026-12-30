@@ -18,6 +18,7 @@ import { Sidebar } from 'features/Main/Sidebar';
 import { Header } from 'features/Main/Header';
 import { Footer } from 'features/Main/Footer';
 import ClassPage from 'features/Classes/Class/ClassPage';
+import ClassInsightsRoute from 'features/Classes/Class/ClassInsightsPage/ClassInsightsRoute';
 import ClassesPage from 'features/Classes/ClassesPage';
 import BulkRegistrationPage from 'features/BulkRegistration/BulkRegistrationPage';
 import CoursesPage from 'features/Courses/CoursesPage';
@@ -40,10 +41,14 @@ import SessionDetailPage from 'features/Sessions/SessionDetailPage';
 import SessionRosterPage from 'features/Sessions/SessionRosterPage';
 import ProgramCoursesPage from 'features/Programs/ProgramCoursesPage';
 
-import { fetchInstitutionData } from 'features/Main/data/thunks';
+import { fetchAnalyticsStatus, fetchInstitutionData } from 'features/Main/data/thunks';
 import { updateSelectedInstitution } from 'features/Main/data/slice';
 
-import { useInstitutionIdQueryParam, useProgramsAccess } from 'hooks';
+import {
+  isConfigEnabled,
+  useInstitutionIdQueryParam,
+  useProgramsAccess,
+} from 'hooks';
 import { useResetClassesFiltersOnLeave } from 'features/Classes/hooks';
 
 import { cookieText, INSTITUTION_QUERY_ID, RequestStatus } from 'features/constants';
@@ -71,6 +76,7 @@ const Main = () => {
   const isAuthorizedUser = requiredRoles.some(role => roles.includes(role));
 
   const programsEnabled = useProgramsAccess();
+  const isClassInsightsConfigEnabled = isConfigEnabled(getConfig().PSS_ENABLE_CLASS_INSIGHTS);
   const selectedInstitution = useSelector((state) => state.main.selectedInstitution);
 
   useResetClassesFiltersOnLeave();
@@ -78,6 +84,12 @@ const Main = () => {
   useEffect(() => {
     dispatch(fetchInstitutionData());
   }, [dispatch]);
+
+  useEffect(() => {
+    if (isClassInsightsConfigEnabled) {
+      dispatch(fetchAnalyticsStatus());
+    }
+  }, [dispatch, isClassInsightsConfigEnabled]);
 
   // Redirect to home when the active institution lacks the Programs feature and
   // the user is on a programs/sessions route (e.g. after switching institution).
@@ -109,6 +121,7 @@ const Main = () => {
     { path: '/courses', component: CoursesPage },
     { path: '/courses/:courseId', component: CoursesDetailPage },
     { path: '/courses/:courseId/:classId', component: ClassPage },
+    { path: '/courses/:courseId/:classId/insights', component: ClassInsightsRoute },
     { path: '/licenses', component: LicensesPage },
     { path: '/licenses/:licenseId', component: LicensesDetailPage },
     { path: '/classes', component: ClassesPage },

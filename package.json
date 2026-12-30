@@ -44,6 +44,7 @@
     "@openedx/paragon": "^23.4.5",
     "@pearsonedunext/frontend-component-cookie-policy-banner": "^6.1.0",
     "@reduxjs/toolkit": "^1.9.5",
+    "@superset-ui/embedded-sdk": "0.4.0",
     "core-js": "3.31.0",
     "date-fns": "^3.3.1",
     "prop-types": "15.8.1",

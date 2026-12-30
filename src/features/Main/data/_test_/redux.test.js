@@ -1,7 +1,7 @@
 import MockAdapter from 'axios-mock-adapter';
 import { getAuthenticatedHttpClient } from '@edx/frontend-platform/auth';
 import { initializeMockApp } from '@edx/frontend-platform/testing';
-import { fetchInstitutionData } from 'features/Main/data/thunks';
+import { fetchAnalyticsStatus, fetchInstitutionData } from 'features/Main/data/thunks';
 import { updateActiveTab } from 'features/Main/data/slice';
 import { executeThunk } from 'test-utils';
 import { initializeStore } from 'store';
@@ -58,5 +58,34 @@ describe('Instructors redux tests', () => {
 
     store.dispatch(updateActiveTab(newActiveTab));
     expect(store.getState().main.activeTab).toEqual(newActiveTab);
+  });
+
+  test('successful fetch analytics status sets classInsightsEnabled', async () => {
+    const statusUrl = `${process.env.LMS_BASE_URL}/pearson_course_operation/api/v2/classes/analytics-status/`;
+    axiosMock.onGet(statusUrl).reply(200, {
+      enabled: false,
+      class_insights_enabled: true,
+    });
+
+    expect(store.getState().main.analyticsStatus.status).toEqual('initial');
+
+    await executeThunk(fetchAnalyticsStatus(), store.dispatch, store.getState);
+
+    expect(store.getState().main.analyticsStatus).toEqual({
+      classInsightsEnabled: true,
+      status: 'success',
+    });
+  });
+
+  test('failed fetch analytics status fails closed to false', async () => {
+    const statusUrl = `${process.env.LMS_BASE_URL}/pearson_course_operation/api/v2/classes/analytics-status/`;
+    axiosMock.onGet(statusUrl).reply(500);
+
+    await executeThunk(fetchAnalyticsStatus(), store.dispatch, store.getState);
+
+    expect(store.getState().main.analyticsStatus).toEqual({
+      classInsightsEnabled: false,
+      status: 'error',
+    });
   });
 });

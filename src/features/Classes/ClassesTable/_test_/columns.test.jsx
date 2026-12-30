@@ -3,9 +3,15 @@ import { fireEvent, waitFor } from '@testing-library/react';
 
 import { columns } from 'features/Classes/ClassesTable/columns';
 import { renderWithProviders } from 'test-utils';
+import { useClassInsightsAccess } from 'hooks';
 
 import * as classesThunks from 'features/Classes/data/thunks';
 import * as coursesThunks from 'features/Courses/data/thunks';
+
+jest.mock('hooks', () => ({
+  ...jest.requireActual('hooks'),
+  useClassInsightsAccess: jest.fn(() => ({ hasAccess: false, isLoading: false })),
+}));
 
 jest.mock('features/Classes/data/thunks', () => ({
   ...jest.requireActual('features/Classes/data/thunks'),
@@ -554,6 +560,49 @@ describe('columns', () => {
 
     fireEvent.click(getByTestId('droprown-action'));
 
+    expect(await findByText('Classes Insights (Beta)')).toBeInTheDocument();
+  });
+
+  test('shows Class Insights link alongside legacy link when authorized', async () => {
+    useClassInsightsAccess.mockReturnValue({ hasAccess: true, isLoading: false });
+    classesThunks.supersetUrlClassesDashboard.mockResolvedValue(
+      'https://superset.example.com/dashboard/42',
+    );
+
+    const ActionColumn = () => columns[0].Cell({
+      row: {
+        values: { masterCourseName: 'course example' },
+        original: { ...classDataMock },
+      },
+    });
+
+    const mockStore = {
+      main: { selectedInstitution: { id: 7 } },
+      courses: { newClass: { status: 'idle' } },
+      classes: {
+        table: {
+          data: [{ ...classDataMock }], count: 1, num_pages: 1, current_page: 1,
+        },
+        allClasses: { data: [{ ...classDataMock }] },
+      },
+    };
+
+    const { getByTestId, findByText, getByRole } = renderWithProviders(<ActionColumn />, {
+      preloadedState: mockStore,
+      initialEntries: ['/classes/'],
+    });
+
+    await waitFor(() => {
+      expect(classesThunks.supersetUrlClassesDashboard).toHaveBeenCalled();
+    });
+
+    fireEvent.click(getByTestId('droprown-action'));
+
+    const link = getByRole('link', { name: 'Class Insights' });
+    expect(link).toHaveAttribute(
+      'href',
+      `/courses/${encodeURIComponent(classDataMock.masterCourseId)}/${encodeURIComponent(classDataMock.classId)}/insights?institutionId=7`,
+    );
     expect(await findByText('Classes Insights (Beta)')).toBeInTheDocument();
   });
 });
