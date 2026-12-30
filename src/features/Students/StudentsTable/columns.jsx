@@ -28,6 +28,7 @@ const columns = [
         classId,
         userId,
         learnerEmail,
+        offeringRunId,
       } = row.original;
 
       const progressPageLink = `${getConfig().LEARNING_MICROFRONTEND_URL}/course/${classId}/progress/${userId}`;
@@ -54,7 +55,7 @@ const columns = [
               View progress
             </Dropdown.Item>
             {
-              row.values.status?.toLowerCase() !== 'expired' && (
+              row.values.status?.toLowerCase() !== 'expired' && !offeringRunId && (
                 <DeleteEnrollment studentEmail={learnerEmail} classId={classId} />
               )
             }
