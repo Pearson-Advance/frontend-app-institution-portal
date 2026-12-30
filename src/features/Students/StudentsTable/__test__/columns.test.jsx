@@ -187,6 +187,32 @@ describe('StudentsTable Columns', () => {
     expect(component.getByText('View progress')).toBeInTheDocument();
   });
 
+  test.each([
+    ['shows', 'a regular class', { offeringRunId: null, status: 'Active' }, true],
+    ['hides', 'a session class', { offeringRunId: 42, status: 'Active' }, false],
+    ['hides', 'an expired enrollment of a regular class', { offeringRunId: null, status: 'Expired' }, false],
+  ])('%s Delete Enrollment for %s', (_action, _case, { offeringRunId, status }, isVisible) => {
+    const ActionColumn = () => columns[0].Cell({
+      row: {
+        values: { classId: 'CCX1', status },
+        original: {
+          classId: 'CCX1',
+          userId: '1',
+          learnerEmail: 'test@example.com',
+          offeringRunId,
+          status,
+        },
+      },
+    });
+
+    const component = renderWithProviders(<ActionColumn />, { preloadedState: mockStore });
+
+    fireEvent.click(component.getByTestId('droprown-action'));
+
+    expect(component.getByText('View progress')).toBeInTheDocument();
+    expect(component.queryAllByText('Delete Enrollment')).toHaveLength(isVisible ? 1 : 0);
+  });
+
   test('renders EPP Days Left cell with correct value', () => {
     const EppDaysColumn = columns[11];
     const CellComponent = () => EppDaysColumn.Cell({
