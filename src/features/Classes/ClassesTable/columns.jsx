@@ -13,7 +13,7 @@ import { MoreHoriz } from '@openedx/paragon/icons';
 import { getConfig } from '@edx/frontend-platform';
 import { logError } from '@edx/frontend-platform/logging';
 
-import { useToast } from 'hooks';
+import { useClassInsightsAccess, useToast } from 'hooks';
 import AddClass from 'features/Courses/AddClass';
 import DeleteModal from 'features/Common/DeleteModal';
 import LinkWithQuery from 'features/Main/LinkWithQuery';
@@ -71,6 +71,7 @@ const columns = [
         showToast,
         hideToast,
       } = useToast();
+      const { hasAccess: hasClassInsightsAccess } = useClassInsightsAccess();
       const {
         handleViewClassContent,
         handleGradebook,
@@ -224,6 +225,17 @@ const columns = [
               <i className="fa-regular fa-calendar mr-2 mb-1" />
               Schedule
             </Dropdown.Item>
+            {hasClassInsightsAccess && (
+              <Dropdown.Item>
+                <LinkWithQuery
+                  to={`/courses/${encodeURIComponent(masterCourseId)}/${encodeURIComponent(classId)}/insights`}
+                  className="text-truncate text-decoration-none custom-text-black"
+                >
+                  <i className="fa-regular fa-chart-line mr-2 mb-1" />
+                  Class Insights
+                </LinkWithQuery>
+              </Dropdown.Item>
+            )}
             {classesDashboardUrl && (
               <Dropdown.Item
                 as="a"

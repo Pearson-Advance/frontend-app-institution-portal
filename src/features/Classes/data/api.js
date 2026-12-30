@@ -58,11 +58,26 @@ function getClassAnalyticsWidgets({ institutionId, classId }) {
  * The response is intentionally feature-specific so the frontend does not
  * need to inspect arbitrary Waffle flags.
  *
- * @returns {Promise} Authenticated HTTP response containing `{ enabled }`.
+ * @returns {Promise} Authenticated HTTP response containing
+ *   `{ enabled, class_insights_enabled }`.
  */
 function getSupersetAnalyticsStatus() {
   return getAuthenticatedHttpClient().get(
     `${getCourseOperationsApiV2BaseUrl()}/classes/analytics-status/`,
+  );
+}
+
+/**
+ * Fetch a Superset embedded-dashboard guest token for a class.
+ *
+ * @param {number|string} classPk - Numeric InstitutionCCX primary key.
+ * @param {string} [dashboard='class_insights'] - Allowlisted logical dashboard key.
+ * @returns {Promise} Authenticated HTTP response containing `{ guestToken }`.
+ */
+function getClassDashboardToken(classPk, dashboard = 'class_insights') {
+  return getAuthenticatedHttpClient().post(
+    `${getCourseOperationsApiV2BaseUrl()}/classes/${classPk}/dashboard-token/`,
+    { dashboard },
   );
 }
 
@@ -81,6 +96,7 @@ function getGradebookCsv(classId) {
 
 export {
   getClassAnalyticsWidgets,
+  getClassDashboardToken,
   getSupersetAnalyticsStatus,
   getGradebookCsv,
   handleSkillableDashboard,

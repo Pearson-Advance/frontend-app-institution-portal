@@ -3,6 +3,7 @@ import { getConfig } from '@edx/frontend-platform';
 
 import {
   getClassAnalyticsWidgets,
+  getClassDashboardToken,
   getSupersetAnalyticsStatus,
 } from 'features/Classes/data/api';
 
@@ -16,10 +17,11 @@ jest.mock('@edx/frontend-platform', () => ({
 
 describe('Class analytics widgets API', () => {
   const mockGet = jest.fn();
+  const mockPost = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
-    getAuthenticatedHttpClient.mockReturnValue({ get: mockGet });
+    getAuthenticatedHttpClient.mockReturnValue({ get: mockGet, post: mockPost });
   });
 
   test('calls Course Operations analytics widgets endpoint with flat query params', async () => {
@@ -55,6 +57,20 @@ describe('Class analytics widgets API', () => {
 
     expect(mockGet).toHaveBeenCalledWith(
       'https://example.com/pearson_course_operation/api/v2/classes/analytics-status/',
+    );
+  });
+
+  test('calls the class dashboard guest-token endpoint with class_insights by default', async () => {
+    getConfig.mockReturnValue({
+      COURSE_OPERATIONS_API_V2_BASE_URL: 'https://example.com/pearson_course_operation/api/v2/',
+      LMS_BASE_URL: 'https://example.com',
+    });
+
+    await getClassDashboardToken(42);
+
+    expect(mockPost).toHaveBeenCalledWith(
+      'https://example.com/pearson_course_operation/api/v2/classes/42/dashboard-token/',
+      { dashboard: 'class_insights' },
     );
   });
 
